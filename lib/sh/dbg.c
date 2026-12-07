@@ -210,7 +210,7 @@ int32_t DBG_DatetimeMs(const RTC_Datetime_t *dt) { return MBB_DatetimeMs(DbgFile
 int32_t DBG_AlarmTime(const RTC_AlarmCfg_t *alarm) { return MBB_AlarmTime(DbgFile, alarm); }
 int32_t DBG_Alarm(const RTC_AlarmCfg_t *alarm) { return MBB_Alarm(DbgFile, alarm); }
 
-int32_t MBB_Print(MBB_t *mbb)
+int32_t DBG_MBB(MBB_t *mbb)
 {
   int32_t size = 0;
   size += DBG_String(ANSI_CREAM);
@@ -228,7 +228,7 @@ int32_t MBB_Print(MBB_t *mbb)
   return size;
 }
 
-int32_t MBB_PrintContent(MBB_t *mbb)
+int32_t DBG_MBBContent(MBB_t *mbb)
 {
   int32_t size = 0;
   for(uint16_t i = 0; i < mbb->size; i++) {

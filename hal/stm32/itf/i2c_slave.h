@@ -23,7 +23,6 @@
  * @param[in] write_mask Per-register write permission, `true` = writable
  * @param[out] update_flag Per-register flag set when the master changed the value
  * @param[in] regmap_size Map size [B]
- * @param[in] sequence Sequence mode with a register pointer, not implemented
  * @param[in] pull_up Enable internal pull-up resistors
  * @param[in] irq_priority Interrupt priority
  * @param[in] timing `TIMINGR` value, see the `I2C_TIMING_...` presets
@@ -41,7 +40,6 @@ typedef struct {
   bool *write_mask;
   bool *update_flag;
   uint16_t regmap_size;
-  bool sequence;
   bool pull_up;
   IRQ_Priority_t irq_priority;
   uint32_t timing;

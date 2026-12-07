@@ -23,9 +23,11 @@ const GPIO_Map_t UART_TX_MAP[] = {
   [LPUART1_TX_PB11] = { .port = GPIOB, .pin = 11, .alternate = 1 },
   [LPUART1_TX_PC1]  = { .port = GPIOC, .pin = 1,  .alternate = 1 },
   #ifdef LPUART2
-  [LPUART2_TX_PA2]  = { .port = GPIOA, .pin = 2,  .alternate = 8 },
-  [LPUART2_TX_PC2]  = { .port = GPIOC, .pin = 2,  .alternate = 8 },
-  [LPUART2_TX_PD5]  = { .port = GPIOD, .pin = 5,  .alternate = 7 }
+  [LPUART2_TX_PA14] = { .port = GPIOA, .pin = 14, .alternate = 10 },
+  [LPUART2_TX_PB6]  = { .port = GPIOB, .pin = 6,  .alternate = 10 },
+  [LPUART2_TX_PC0]  = { .port = GPIOC, .pin = 0,  .alternate = 3 },
+  [LPUART2_TX_PC6]  = { .port = GPIOC, .pin = 6,  .alternate = 3 },
+  [LPUART2_TX_PF2]  = { .port = GPIOF, .pin = 2,  .alternate = 1 }
   #endif
 };
 
@@ -48,9 +50,11 @@ const GPIO_Map_t UART_RX_MAP[] = {
   [LPUART1_RX_PB10] = { .port = GPIOB, .pin = 10, .alternate = 1 },
   [LPUART1_RX_PC0]  = { .port = GPIOC, .pin = 0,  .alternate = 1 },
   #ifdef LPUART2
-  [LPUART2_RX_PA3]  = { .port = GPIOA, .pin = 3,  .alternate = 8 },
-  [LPUART2_RX_PC3]  = { .port = GPIOC, .pin = 3,  .alternate = 8 },
-  [LPUART2_RX_PD6]  = { .port = GPIOD, .pin = 6,  .alternate = 7 }
+  [LPUART2_RX_PA13] = { .port = GPIOA, .pin = 13, .alternate = 10 },
+  [LPUART2_RX_PB7]  = { .port = GPIOB, .pin = 7,  .alternate = 10 },
+  [LPUART2_RX_PC1]  = { .port = GPIOC, .pin = 1,  .alternate = 3 },
+  [LPUART2_RX_PC7]  = { .port = GPIOC, .pin = 7,  .alternate = 3 },
+  [LPUART2_RX_PF3]  = { .port = GPIOF, .pin = 3,  .alternate = 1 }
   #endif
 };
 

@@ -9,22 +9,26 @@
   #include <stm32g0xx.h>
 #elif defined(STM32WB)
   #include <stm32wbxx.h>
+#elif defined(STM32G4)
+  #include <stm32g4xx.h>
 #endif
 
 //--------------------------------------------------------------------------------------- Constants
+#if defined(DAC1) // the converter of STM32G0 and STM32G4, STM32WB has none
 
 // 12-bit right-aligned data
 #define DAC_MASK 0x0FFFu
 
 //--------------------------------------------------------------------------------------------- API
 
-// Run the output buffer calibration of the selected channels, done by `DAC_Init`
+// Trim the output buffer offset of the selected channels, done by `DAC_Init`; a channel stays off
 void DAC_Calib(bool ch1, bool ch2);
 
 /**
  * @brief Enable the selected channels on their analog pins, `PA4` and `PA5`.
  * @param[in] ch1 Channel 1
  * @param[in] ch2 Channel 2
+ * @note On STM32G4 the bus interface follows the clock of the call: set the clock first.
  */
 void DAC_Init(bool ch1, bool ch2);
 
@@ -45,5 +49,6 @@ static inline void DAC_Set(uint16_t ch1, uint16_t ch2)
   DAC1->DHR12RD = ((uint32_t)(ch2 & DAC_MASK) << 16) | (ch1 & DAC_MASK);
 }
 
+#endif
 //-------------------------------------------------------------------------------------------------
 #endif

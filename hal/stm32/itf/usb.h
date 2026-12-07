@@ -18,6 +18,8 @@
   #include "usb_g0.h"
 #elif defined(STM32WB)
   #include "usb_wb.h"
+#elif defined(STM32G4)
+  #include "usb_g4.h"
 #endif
 
 #if(USB_PRESENT)

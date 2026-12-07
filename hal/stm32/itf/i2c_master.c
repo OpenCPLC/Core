@@ -77,7 +77,7 @@ static void dma_init(I2C_Master_t *i2c, DMA_CHx_t channel, DMA_t *dma, bool tx)
 {
   DMA_SetRegisters(channel, dma);
   RCC_EnableDMA(dma->reg);
-  dma->mux->CCR &= ~0x3Fu;
+  dma->mux->CCR &= ~DMAMUX_CxCR_DMAREQ_ID;
   if(tx) {
     I2C_DmaSetTxRequest(i2c->reg, dma);
     dma->cha->CPAR = (uint32_t)&i2c->reg->TXDR;
@@ -94,12 +94,24 @@ static void dma_init(I2C_Master_t *i2c, DMA_CHx_t channel, DMA_t *dma, bool tx)
   }
 }
 
+void I2C_InitPin(const GPIO_Map_t *map, bool pull_up)
+{
+  GPIO_t gpio = GPIO_ALTERNATE;
+  gpio.port = map->port;
+  gpio.pin = map->pin;
+  gpio.alternate = map->alternate;
+  gpio.speed = GPIO_Speed_VeryLow;
+  gpio.out_type = GPIO_OutType_OpenDrain;
+  gpio.pull = pull_up ? GPIO_Pull_Up : GPIO_Pull_None;
+  GPIO_Init(&gpio);
+}
+
 void I2C_Master_Init(I2C_Master_t *i2c)
 {
   RCC_EnableI2C(i2c->reg);
   IRQ_EnableI2C(i2c->reg, i2c->irq_priority, (IRQ_Handler_t)irq_handler, NULL, i2c);
-  GPIO_InitAlternate(&I2C_SCL_MAP[i2c->scl], i2c->pull_up);
-  GPIO_InitAlternate(&I2C_SDA_MAP[i2c->sda], i2c->pull_up);
+  I2C_InitPin(&I2C_SCL_MAP[i2c->scl], i2c->pull_up);
+  I2C_InitPin(&I2C_SDA_MAP[i2c->sda], i2c->pull_up);
   i2c->reg->TIMINGR = i2c->timing;
   i2c->reg->CR1 &= ~I2C_CR1_DNF;
   if(i2c->tx_dma) dma_init(i2c, i2c->tx_dma, &i2c->_tx_dma, true);

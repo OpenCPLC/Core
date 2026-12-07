@@ -74,7 +74,7 @@ uint32_t PWM_GetPosition(const PWM_t *pwm)
 
 float PWM_GetFrequency(const PWM_t *pwm) { unused(pwm); return 0.0f; }
 
-float PWM_Frequency(PWM_t *pwm, float frequency)
+float PWM_SetFrequency(PWM_t *pwm, float frequency)
 {
   unused(pwm);
   unused(frequency);

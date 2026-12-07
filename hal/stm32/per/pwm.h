@@ -15,7 +15,7 @@
 // Mode 3 makes the compare interrupt cadence depend on the compare position
 // (events near an extremum coalesce into one interrupt,
 // mid-range ones fire twice per period),
-// so time-critical users (`PWM_Trigger` interrupts) need mode 1, 2 or edge
+// so time-critical users (`PWM_Trigger` interrupts) need mode 1, 2 or edge.
 typedef enum {
   PWM_Align_Edge = 0,
   PWM_Align_Center1 = 1,
@@ -24,7 +24,7 @@ typedef enum {
 } PWM_Align_t;
 
 // Counter ticks in one period: `ARR + 1` edge-aligned (`0..ARR` inclusive),
-// `2 * ARR` center-aligned (`0..ARR..0`, the turning points pass once)
+// `2 * ARR` center-aligned (`0..ARR..0`, the turning points pass once).
 #define pwm_period_ticks(arr, align) ((align) ? (2u * (arr)) : ((arr) + 1u))
 
 // `ARR` register value for a target frequency, inverse of `pwm_period_ticks`
@@ -138,7 +138,7 @@ float PWM_GetFrequency(const PWM_t *pwm);
  * @param[in] frequency Target frequency [Hz]
  * @return Frequency applied [Hz]
  */
-float PWM_Frequency(PWM_t *pwm, float frequency);
+float PWM_SetFrequency(PWM_t *pwm, float frequency);
 
 /**
  * @brief Change the counter alignment; briefly stops the counter, `CMS` demands it.
@@ -173,6 +173,29 @@ void PWM_InterruptDisable(PWM_t *pwm);
  *   routed to a handler with `IRQ_EnableTIMCC`
  */
 void PWM_Trigger(PWM_t *pwm, TIM_Channel_t channel, uint16_t compare, bool irq);
+
+//------------------------------------------------------------------------------------------ Inline
+
+/**
+ * @brief Counter on from zero, the outputs following their values.
+ * @param[in,out] pwm PWM instance
+ */
+static inline void PWM_Start(PWM_t *pwm)
+{
+  pwm->reg->CNT = 0;
+  pwm->reg->CR1 |= TIM_CR1_CEN;
+}
+
+/**
+ * @brief Counter stopped after an update event loads the values written,
+ *   so an output set to `0` stops low.
+ * @param[in,out] pwm PWM instance
+ */
+static inline void PWM_Stop(PWM_t *pwm)
+{
+  pwm->reg->EGR = TIM_EGR_UG;
+  pwm->reg->CR1 &= ~TIM_CR1_CEN;
+}
 
 //-------------------------------------------------------------------------------------------------
 #endif

@@ -25,6 +25,8 @@ typedef enum {
   #include "spi_g0.h"
 #elif defined(STM32WB)
   #include "spi_wb.h"
+#elif defined(STM32G4)
+  #include "spi_g4.h"
 #endif
 
 //---------------------------------------------------------------------------------------- Pin maps

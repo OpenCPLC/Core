@@ -1,11 +1,13 @@
 // .tests/wb55/main.c
 
-// On Nucleo-WB55 it tests clocks and RTC: `make flash` with the console on its ST-Link VCP,
-// one reset of its own, then the last console line is the verdict.
+// On Nucleo-WB55 it tests clocks, RTC and I²C pins:
+// `make flash` with the console on its ST-Link VCP, one reset of its own,
+// then the last console line is the verdict.
 
 #include <vrts.h>
 #include <sys.h>
 #include <rtc.h>
+#include <i2c_master.h>
 #include <log.h>
 #include <test.h>
 
@@ -83,6 +85,29 @@ static void rtc_second_lasts_a_second(void)
   TEST_Near((double)(RTC_TimestampMs() - start_ms), 2000.0, 100.0, "2s of RTC");
 }
 
+//--------------------------------------------------------------------------------------------- i2c
+
+static I2C_Master_t i2c = {
+  .reg = I2C1,
+  .scl = I2C1_SCL_PB8,
+  .sda = I2C1_SDA_PB9,
+  .irq_priority = IRQ_Priority_Low,
+  .I2C_TIMING_100kHz,
+};
+
+// Pins open drain with and without the internal pull-ups, which come only when asked
+static void i2c_pins_open_drain(void)
+{
+  const uint32_t pins = 1u << 8 | 1u << 9; // PB8 SCL, PB9 SDA
+  for(uint8_t pull_up = 0; pull_up < 2; pull_up++) {
+    i2c.pull_up = pull_up;
+    I2C_Master_Init(&i2c);
+    TEST_Check((GPIOB->OTYPER & pins) == pins, "open drain, pull-up %u", pull_up);
+    TEST_Equal((GPIOB->PUPDR >> 16) & 0xFu, pull_up ? 0x5u : 0u, "pull-ups as asked");
+    I2C_Master_Disable(&i2c);
+  }
+}
+
 //-------------------------------------------------------------------------------------------- test
 
 void TEST_Cases(void)
@@ -91,6 +116,7 @@ void TEST_Cases(void)
   TEST(rtc_keeps_time_over_reset);
   TEST(rtc_takes_a_time);
   TEST(rtc_second_lasts_a_second);
+  TEST(i2c_pins_open_drain);
   TEST(clocks_fit_their_range);
 }
 

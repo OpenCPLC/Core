@@ -11,11 +11,8 @@
 
 //------------------------------------------------------------------------------------------ Config
 
-#ifndef PWMI_AUTO_OVERSAMPLING
-  // Average a channel until its accumulated period passes `threshold`, so a slow signal
-  // settles after few periods and a fast one after many. Clear it to average a fixed
-  // `oversampling` count instead, which makes every channel take the same number of periods
-  #define PWMI_AUTO_OVERSAMPLING 1
+#ifdef PWMI_AUTO_OVERSAMPLING
+  #error "PWMI averages to `threshold` while `oversampling` is `0`, a fixed count otherwise"
 #endif
 
 #ifndef PWMI_USED_TIM2
@@ -38,10 +35,10 @@
  * @param[in] irq_priority Priority of the timer and external trigger interrupts
  * @param[in] filter Digital filter of the capture inputs
  * @param[in] channel Pin of each channel, a zero entry leaves that channel unused
- * @param[in] trig3 External trigger for CH3, required whenever CH3 is used
- * @param[in] trig4 External trigger for CH4, required whenever CH4 is used
- * @param[in] threshold Averaging ends once the accumulated period passes this value
- * @param[in] oversampling Number of periods to average, when auto oversampling is off
+ * @param[in] threshold Accumulated period that ends the averaging while `oversampling` is `0`,
+ * so a slow signal settles after few periods and a fast one after many
+ * @param[in] oversampling Number of periods to average, the same for every channel,
+ * `0` averages to `threshold`
  * Outputs:
  * @param frequency Measured frequency of each channel [Hz], `NaN` without a signal
  * @param duty Measured duty of each channel [0-100%], `NaN` without a signal
@@ -56,6 +53,7 @@
  * @param _edges Triggers the timer interrupt has stepped on
  * @param _edges_seen Value of `_edges` the last `PWMI_Loop` saw
  * @param _timeout_tick Deadline of the active channel, moved on by each edge
+ * @param _trig Edge interrupts of the CH3 and CH4 pins, which drive no slave trigger
  */
 typedef struct {
   TIM_TypeDef *reg;
@@ -64,17 +62,12 @@ typedef struct {
   IRQ_Priority_t irq_priority;
   TIM_Filter_t filter;
   TIM_CHx_t channel[4];
-  EXTI_t *trig3;
-  EXTI_t *trig4;
-  #if(PWMI_AUTO_OVERSAMPLING)
   #if(PWMI_USED_TIM2)
   uint64_t threshold;
   #else
   uint32_t threshold;
   #endif
-  #else
   uint16_t oversampling;
-  #endif
   // outputs (read-only)
   float frequency[4];
   float duty[4];
@@ -87,15 +80,14 @@ typedef struct {
   volatile uint32_t _reload[4];
   volatile uint32_t _value[4];
   #endif
-  #if(PWMI_AUTO_OVERSAMPLING)
   volatile uint16_t _oversampling[4];
-  #endif
   volatile uint16_t _count;
   volatile uint8_t _inc;
   volatile uint8_t _chan;
   volatile uint32_t _edges;
   uint32_t _edges_seen;
   uint64_t _timeout_tick;
+  EXTI_t _trig[2];
 } PWMI_t;
 
 //--------------------------------------------------------------------------------------------- API

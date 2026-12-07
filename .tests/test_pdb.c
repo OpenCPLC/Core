@@ -91,13 +91,13 @@ static uint32_t walk(PDB_Dir_t dir)
 // The base holds numbers `oldest` through `newest`, whole, newest first and oldest first alike
 static void holds(uint32_t oldest, uint32_t newest)
 {
-  uint32_t count = walk(PDB_Desc);
+  uint32_t count = walk(PDB_Dir_Desc);
   TEST_Check(count == newest - oldest + 1, "holds %u, numbers %u to %u", count, oldest, newest);
   for(uint32_t i = 0; i < count; i++) {
     entry_t expected = sealed(newest - i);
     TEST_Check(!memcmp(&got[i], &expected, sizeof(expected)), "newest first, record %u", i);
   }
-  TEST_Check(walk(PDB_Asc) == count, "oldest first");
+  TEST_Check(walk(PDB_Dir_Asc) == count, "oldest first");
   for(uint32_t i = 0; i < count; i++) {
     entry_t expected = sealed(oldest + i);
     TEST_Check(!memcmp(&got[i], &expected, sizeof(expected)), "oldest first, record %u", i);
@@ -148,7 +148,7 @@ static void records_come_back_in_order(void)
   FLASH_HostBlank();
   ring();
   power_up();
-  TEST_Equal(walk(PDB_Desc), 0, "blank base");
+  TEST_Equal(walk(PDB_Dir_Desc), 0, "blank base");
   insert_numbers(1, 101);
   holds(1, 100);
   power_up();
@@ -156,9 +156,9 @@ static void records_come_back_in_order(void)
   insert_numbers(101, 111);
   holds(1, 110);
   TEST_Check(PDB_Delete(&pdb) == OK);
-  TEST_Equal(walk(PDB_Desc), 0, "deleted");
+  TEST_Equal(walk(PDB_Dir_Desc), 0, "deleted");
   power_up();
-  TEST_Equal(walk(PDB_Desc), 0, "deleted, after a power-up");
+  TEST_Equal(walk(PDB_Dir_Desc), 0, "deleted, after a power-up");
   insert_numbers(1, 3);
   holds(1, 2);
 }
@@ -189,7 +189,7 @@ static void queries_page_through_the_base(void)
   ring();
   power_up();
   insert_numbers(1, 51);
-  PDB_Query_t query = { .number_min = 31, .number_max = 40, .dir = PDB_Desc };
+  PDB_Query_t query = { .number_min = 31, .number_max = 40, .dir = PDB_Dir_Desc };
   TEST_Equal(PDB_Count(&pdb, &query), 10, "numbers 31 to 40");
   query.skip = 3;
   query.limit = 4;
@@ -197,13 +197,13 @@ static void queries_page_through_the_base(void)
   for(uint32_t i = 0; i < 4; i++) {
     TEST_Check(got[i].number == 37 - i, "newest first, record %u", i);
   }
-  query.dir = PDB_Asc;
+  query.dir = PDB_Dir_Asc;
   TEST_Equal(PDB_Select(&pdb, &query, got, array_len(got)), 4, "second page, oldest first");
   for(uint32_t i = 0; i < 4; i++) {
     TEST_Check(got[i].number == 34 + i, "oldest first, record %u", i);
   }
   uint32_t ten = 10;
-  query = (PDB_Query_t){ .dir = PDB_Desc, .filter = divisible, .filter_ctx = &ten };
+  query = (PDB_Query_t){ .dir = PDB_Dir_Desc, .filter = divisible, .filter_ctx = &ten };
   TEST_Equal(PDB_Count(&pdb, &query), 5, "numbers divisible by ten");
   TEST_Equal(PDB_Select(&pdb, &query, got, 2), 2, "buffer for two");
   TEST_Check(got[0].number == 50 && got[1].number == 40, "the two newest");
@@ -244,7 +244,7 @@ static void refused_base_takes_nothing(void)
   entry_t record = given(1);
   TEST_Check(PDB_Insert(&big, &record) == ERR, "record refused");
   PDB_Iter_t iter;
-  PDB_Query_t query = { .dir = PDB_Asc };
+  PDB_Query_t query = { .dir = PDB_Dir_Asc };
   PDB_IterInit(&big, &iter, &query);
   TEST_Check(PDB_IterNext(&iter, &record) != OK, "walk empty");
   uint32_t kept = FLASH_GetAddress(FLASH_PAGES - 1, 0);
@@ -428,7 +428,7 @@ static void foreign_pages_left_alone(void)
     memcpy(page, FLASH_Ref(FLASH_GetAddress(PAGE + 1, 0)), sizeof(page));
     ring();
     power_up();
-    TEST_Equal(walk(PDB_Desc), 0, "its records stay out");
+    TEST_Equal(walk(PDB_Dir_Desc), 0, "its records stay out");
     uint32_t n = 3 * PER_PAGE + 10;
     insert_numbers(1, n + 1);
     holds(n - PER_PAGE - 10 + 1, n);
@@ -458,7 +458,7 @@ static void page_left_without_a_valid_record_keeps_the_order(void)
     FLASH_HostCut(2, FLASH_Cut_Unreadable, insert_next);
   }
   power_up();
-  TEST_Equal(walk(PDB_Desc), 0, "no valid record yet");
+  TEST_Equal(walk(PDB_Dir_Desc), 0, "no valid record yet");
   insert_numbers(2, 7);
   holds(2, 6);
   power_up();
@@ -491,7 +491,7 @@ static void page_without_a_header_holds_nothing(void)
   record_put(PAGE, 1, sealed(2));
   ring();
   power_up();
-  TEST_Equal(walk(PDB_Desc), 0, "no header, no records");
+  TEST_Equal(walk(PDB_Dir_Desc), 0, "no header, no records");
   insert_numbers(1, 2);
   holds(1, 1);
 }
@@ -504,7 +504,7 @@ static void header_from_number_zero_holds_nothing(void)
   record_put(PAGE, 0, sealed(1));
   ring();
   power_up();
-  TEST_Equal(walk(PDB_Desc), 0, "no records");
+  TEST_Equal(walk(PDB_Dir_Desc), 0, "no records");
   insert_numbers(1, 2);
   holds(1, 1);
 }
@@ -622,7 +622,7 @@ static uint32_t run_length(uint32_t count, uint32_t newest)
 // Returns their count, the number of the newest in `*newest`.
 static uint32_t newest_run(const char *what, uint32_t cut, uint32_t acked, uint32_t *newest)
 {
-  uint32_t count = walk(PDB_Desc);
+  uint32_t count = walk(PDB_Dir_Desc);
   *newest = count ? got[0].number : 0;
   TEST_Check(*newest == acked || *newest == acked + 1, "%s cut:%u acked %u, newest %u",
     what, cut, acked, *newest);
@@ -636,7 +636,7 @@ static void base_goes_on(const char *what, uint32_t cut, uint32_t newest)
   entry_t record = given(newest + 1);
   TEST_Check(PDB_Insert(&pdb, &record) == OK, "%s cut:%u goes on", what, cut);
   power_up();
-  TEST_Check(walk(PDB_Desc) && got[0].number == newest + 1, "%s cut:%u goes on", what, cut);
+  TEST_Check(walk(PDB_Dir_Desc) && got[0].number == newest + 1, "%s cut:%u goes on", what, cut);
 }
 
 // Every cut point of a sweep over the ring, the cut landing where `where` says:

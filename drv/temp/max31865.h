@@ -33,21 +33,21 @@ typedef enum {
 
 // Nominal sensor resistance [ohm]
 typedef enum {
-  RTD_Type_None = 0,
-  RTD_Type_PT100 = 100,
-  RTD_Type_PT1000 = 1000
-} RTD_Type_t;
+  MAX31865_Type_None = 0,
+  MAX31865_Type_PT100 = 100,
+  MAX31865_Type_PT1000 = 1000
+} MAX31865_Type_t;
 
 typedef enum {
-  RTD_Wire_2 = 0,
-  RTD_Wire_3 = 1,
-  RTD_Wire_4 = 0
-} RTD_Wire_t;
+  MAX31865_Wire_2 = 0,
+  MAX31865_Wire_3 = 1,
+  MAX31865_Wire_4 = 0
+} MAX31865_Wire_t;
 
 typedef enum {
-  RTD_Reject_60Hz = 0,
-  RTD_Reject_50Hz = 1
-} RTD_Reject_t;
+  MAX31865_Reject_60Hz = 0,
+  MAX31865_Reject_50Hz = 1
+} MAX31865_Reject_t;
 
 //--------------------------------------------------------------------------------------- Structure
 
@@ -57,7 +57,7 @@ typedef enum {
  * @param[in] spi SPI bus
  * @param[in] cs Chip select, `NULL` = the one configured on the bus
  * @param[in] ready Data-ready pin, low when a conversion is complete
- * @param[in] nominal_ohms Nominal sensor resistance [ohm], `RTD_Type_...`; `0` = PT100
+ * @param[in] nominal_ohms Nominal sensor resistance [ohm], `MAX31865_Type_...`; `0` = PT100
  * @param[in] reference_ohms Reference resistor [ohm], `0` = four times the nominal
  * @param[in] wire Wiring: 2, 3 or 4 wires
  * @param[in] reject Mains rejection filter, 50 or 60 Hz
@@ -78,8 +78,8 @@ typedef struct {
   GPIO_t *ready;
   float nominal_ohms;
   float reference_ohms;
-  RTD_Wire_t wire;
-  RTD_Reject_t reject;
+  MAX31865_Wire_t wire;
+  MAX31865_Reject_t reject;
   uint16_t oversampling;
   uint16_t expiry_ms;
   uint16_t interval_ms;
@@ -107,8 +107,8 @@ void MAX31865_Init(MAX31865_t *rtd);
 status_t MAX31865_Loop(MAX31865_t *rtd);
 
 // Sensor resistance [ohm] and temperature [deg C], `NaN` without a valid measurement
-float RTD_Resistance_Ohm(const MAX31865_t *rtd);
-float RTD_Temperature_C(const MAX31865_t *rtd);
+float MAX31865_Resistance_Ohm(const MAX31865_t *rtd);
+float MAX31865_Temperature_C(const MAX31865_t *rtd);
 
 //-------------------------------------------------------------------------------------------------
 #endif

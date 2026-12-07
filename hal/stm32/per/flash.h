@@ -11,6 +11,8 @@
   #include <stm32g0xx.h>
 #elif defined(STM32WB)
   #include <stm32wbxx.h>
+#elif defined(STM32G4)
+  #include <stm32g4xx.h>
 #endif
 
 //--------------------------------------------------------------------------------------- Constants
@@ -25,12 +27,16 @@
   // at page `SFSA`, unless `FSD` turns that security off.
   #define FLASH_PAGES ((uint16_t)(FLASH->SFR & FLASH_SFR_FSD ? \
     FLASH_SIZE / FLASH_PAGE_SIZE : FLASH->SFR & FLASH_SFR_SFSA))
+#elif defined(STM32G4)
+  // Two banks of 2KB pages, `DBANK` set as from the factory; `FLASHSIZE_BASE` holds kilobytes
+  #define FLASH_PAGE_SIZE 0x800u // 2KB
+  #define FLASH_PAGES ((uint16_t)(*(const volatile uint16_t *)FLASHSIZE_BASE / 2u))
 #endif
 
 // OTP: doublewords `FLASH_Write` programs once and `FLASH_Copy` reads through ECC like flash,
 // which no erase reaches, a mass erase of a readout regression included.
-// The G0 header leaves its address out, RM0444 gives it.
-#if defined(STM32G0)
+// The G0 and G4 headers leave its address out, RM0444 and RM0440 give it.
+#if defined(STM32G0) || defined(STM32G4)
   #define FLASH_OTP_BASE 0x1FFF7000u
 #elif defined(STM32WB)
   #define FLASH_OTP_BASE OTP_AREA_BASE

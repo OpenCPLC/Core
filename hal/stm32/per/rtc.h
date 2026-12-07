@@ -10,6 +10,8 @@
   #include <stm32g0xx.h>
 #elif defined(STM32WB)
   #include <stm32wbxx.h>
+#elif defined(STM32G4)
+  #include <stm32g4xx.h>
 #endif
 
 #include "irq.h"
@@ -174,8 +176,8 @@ uint32_t RTC_AlarmToWeekstamp(const RTC_AlarmCfg_t *alarm);
 
 //--------------------------------------------------------------------------------------------- Set
 
-// Set the calendar, the weekday is computed into `datetime`
-// `ERR` when the RTC never entered init mode: the write was dropped and `RtcReady` stays down
+// Set the calendar, the weekday is computed into `datetime`.
+// `ERR` when the RTC never entered init mode: the write was dropped and `RtcReady` stays down.
 status_t RTC_SetDatetime(RTC_Datetime_t *datetime);
 status_t RTC_SetTimestamp(uint64_t timestamp);
 // Back to 2000-01-01 00:00:00, `RtcReady` cleared even on the `ERR` of `RTC_SetDatetime`

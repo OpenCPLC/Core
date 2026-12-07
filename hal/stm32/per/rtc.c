@@ -6,8 +6,8 @@
 
 //-------------------------------------------------------------------------------- Family registers
 
-#if defined(STM32G0)
-  // G0: status in `ICSR`, clear via `SCR` (write-to-clear)
+#if defined(STM32G0) || defined(STM32G4)
+  // G0 and G4: status in `ICSR`, clear via `SCR` (write-to-clear)
   #define RTC_SR        (RTC->ICSR)
   #define RTC_INITF     RTC_ICSR_INITF
   #define RTC_INITS     RTC_ICSR_INITS
@@ -30,6 +30,17 @@
   #define RTC_HAS_SCR   0
 #endif
 
+// EXTI line of the wakeup timer
+#if defined(STM32WB)
+  #define RTC_EXTI_WAKEUP_RT  EXTI_RTSR1_RT19
+  #define RTC_EXTI_WAKEUP_IM  EXTI_IMR1_IM19
+  #define RTC_EXTI_WAKEUP_PIF EXTI_PR1_PIF19
+#elif defined(STM32G4)
+  #define RTC_EXTI_WAKEUP_RT  EXTI_RTSR1_RT20
+  #define RTC_EXTI_WAKEUP_IM  EXTI_IMR1_IM20
+  #define RTC_EXTI_WAKEUP_PIF EXTI_PR1_PIF20
+#endif
+
 //--------------------------------------------------------------------------------------- Constants
 
 #define RTC_PREDIV_SYNC       255
@@ -50,7 +61,7 @@ static volatile bool rtc_wakeup_flag;
 //---------------------------------------------------------------------------------------- Internal
 
 // `DBP` guards every RTC register, not only the backup ones, and anything writing a backup
-// register may drop it again; taken here, every RTC write stands on its own
+// register may drop it again; taken here, every RTC write stands on its own.
 static inline void rtc_unlock(void)
 {
   PWR->CR1 |= PWR_CR1_DBP;
@@ -83,11 +94,11 @@ static inline uint32_t rtc_alarm_wf_mask(RTC_Alarm_t alarm)
 static inline void rtc_clear_flag(uint32_t flag)
 {
   #if RTC_HAS_SCR
-  RTC->SCR = flag;
+    RTC->SCR = flag;
   #else
-  rtc_unlock();
-  RTC->ISR &= ~flag;
-  rtc_lock();
+    rtc_unlock();
+    RTC->ISR &= ~flag;
+    rtc_lock();
   #endif
 }
 
@@ -176,9 +187,11 @@ uint8_t RTC_LseDrive(void)
 status_t RTC_Init(void)
 {
   #if defined(STM32G0)
-  RCC->APBENR1 |= RCC_APBENR1_PWREN | RCC_APBENR1_RTCAPBEN;
+    RCC->APBENR1 |= RCC_APBENR1_PWREN | RCC_APBENR1_RTCAPBEN;
   #elif defined(STM32WB)
-  RCC->APB1ENR1 |= RCC_APB1ENR1_RTCAPBEN;
+    RCC->APB1ENR1 |= RCC_APB1ENR1_RTCAPBEN;
+  #elif defined(STM32G4)
+    RCC->APB1ENR1 |= RCC_APB1ENR1_PWREN | RCC_APB1ENR1_RTCAPBEN;
   #endif
   PWR->CR1 |= PWR_CR1_DBP;
   // A valid RTC survives resets, only a stopped or corrupt domain is rebuilt
@@ -195,20 +208,20 @@ status_t RTC_Init(void)
   RTC->CR |= RTC_CR_TSIE | RTC_CR_WUTIE | RTC_CR_ALRBIE | RTC_CR_ALRAIE;
   rtc_lock();
   #if defined(STM32G0)
-  NVIC_ClearPendingIRQ(RTC_TAMP_IRQn);
-  NVIC_EnableIRQ(RTC_TAMP_IRQn);
-  NVIC_SetPriority(RTC_TAMP_IRQn, RTC_IRQ_PRIORITY);
-  #elif defined(STM32WB)
-  // Alarms reach the core through EXTI line 17 and the wakeup timer through line 19.
-  // Both lines stay masked after reset, so they are opened here on the rising edge.
-  EXTI->RTSR1 |= EXTI_RTSR1_RT17 | EXTI_RTSR1_RT19;
-  EXTI->IMR1 |= EXTI_IMR1_IM17 | EXTI_IMR1_IM19;
-  NVIC_ClearPendingIRQ(RTC_WKUP_IRQn);
-  NVIC_EnableIRQ(RTC_WKUP_IRQn);
-  NVIC_SetPriority(RTC_WKUP_IRQn, RTC_IRQ_PRIORITY);
-  NVIC_ClearPendingIRQ(RTC_Alarm_IRQn);
-  NVIC_EnableIRQ(RTC_Alarm_IRQn);
-  NVIC_SetPriority(RTC_Alarm_IRQn, RTC_IRQ_PRIORITY);
+    NVIC_ClearPendingIRQ(RTC_TAMP_IRQn);
+    NVIC_EnableIRQ(RTC_TAMP_IRQn);
+    NVIC_SetPriority(RTC_TAMP_IRQn, RTC_IRQ_PRIORITY);
+  #elif defined(STM32WB) || defined(STM32G4)
+    // Alarms reach the core through EXTI line 17 and the wakeup timer through line 19 on WB,
+    // line 20 on G4. Both lines stay masked after reset, so they are opened on the rising edge.
+    EXTI->RTSR1 |= EXTI_RTSR1_RT17 | RTC_EXTI_WAKEUP_RT;
+    EXTI->IMR1 |= EXTI_IMR1_IM17 | RTC_EXTI_WAKEUP_IM;
+    NVIC_ClearPendingIRQ(RTC_WKUP_IRQn);
+    NVIC_EnableIRQ(RTC_WKUP_IRQn);
+    NVIC_SetPriority(RTC_WKUP_IRQn, RTC_IRQ_PRIORITY);
+    NVIC_ClearPendingIRQ(RTC_Alarm_IRQn);
+    NVIC_EnableIRQ(RTC_Alarm_IRQn);
+    NVIC_SetPriority(RTC_Alarm_IRQn, RTC_IRQ_PRIORITY);
   #endif
   RtcInit = true;
   return OK;
@@ -410,7 +423,33 @@ void RTC_WKUP_IRQHandler(void)
     rtc_clear_flag(RTC_ISR_WUTF);
     rtc_wakeup_flag = true;
   }
-  EXTI->PR1 = EXTI_PR1_PIF19; // clear EXTI line 19 (RTC Wakeup)
+  EXTI->PR1 = RTC_EXTI_WAKEUP_PIF;
+  NVIC_ClearPendingIRQ(RTC_WKUP_IRQn);
+}
+
+#elif defined(STM32G4)
+// G4: separate handlers for alarms and wakeup
+void RTC_Alarm_IRQHandler(void)
+{
+  if(RTC->SR & RTC_SR_ALRAF) {
+    rtc_clear_flag(RTC_SCR_CALRAF);
+    rtc_alarm_a_flag = true;
+  }
+  if(RTC->SR & RTC_SR_ALRBF) {
+    rtc_clear_flag(RTC_SCR_CALRBF);
+    rtc_alarm_b_flag = true;
+  }
+  EXTI->PR1 = EXTI_PR1_PIF17; // clear EXTI line 17 (RTC Alarm)
+  NVIC_ClearPendingIRQ(RTC_Alarm_IRQn);
+}
+
+void RTC_WKUP_IRQHandler(void)
+{
+  if(RTC->SR & RTC_SR_WUTF) {
+    rtc_clear_flag(RTC_SCR_CWUTF);
+    rtc_wakeup_flag = true;
+  }
+  EXTI->PR1 = RTC_EXTI_WAKEUP_PIF;
   NVIC_ClearPendingIRQ(RTC_WKUP_IRQn);
 }
 #endif

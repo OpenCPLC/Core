@@ -116,10 +116,10 @@ float DOUT_GetFrequency(const DOUT_t *dout)
   return PWM_GetFrequency(dout->pwm);
 }
 
-float DOUT_Frequency(DOUT_t *dout, float frequency)
+float DOUT_SetFrequency(DOUT_t *dout, float frequency)
 {
   if(!dout->pwm) return 0;
-  return PWM_Frequency(dout->pwm, frequency);
+  return PWM_SetFrequency(dout->pwm, frequency);
 }
 
 float DOUT_GetDuty(const DOUT_t *dout)
@@ -128,7 +128,7 @@ float DOUT_GetDuty(const DOUT_t *dout)
   return (float)dout->value * 100.0f / dout->pwm->auto_reload;
 }
 
-float DOUT_Duty(DOUT_t *dout, float duty)
+float DOUT_SetDuty(DOUT_t *dout, float duty)
 {
   if(!dout->pwm) return NaN;
   duty = clamp(duty, 0.0f, 100.0f);

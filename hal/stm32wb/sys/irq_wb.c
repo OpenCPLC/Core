@@ -53,7 +53,7 @@ static void irq_set_tim(void *tim, IRQ_Handler_t handler, void *object)
   }
 }
 
-void IRQ_EnableTIM(void *tim, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object)
+void IRQ_EnableTIM(TIM_TypeDef *tim, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object)
 {
   IRQn_Type irq = irq_get_tim(tim);
   if(irq == IRQ_Invalid) return;
@@ -62,7 +62,7 @@ void IRQ_EnableTIM(void *tim, IRQ_Priority_t priority, IRQ_Handler_t handler, vo
   NVIC_EnableIRQ(irq);
 }
 
-void IRQ_DisableTIM(void *tim)
+void IRQ_DisableTIM(TIM_TypeDef *tim)
 {
   IRQn_Type irq = irq_get_tim(tim);
   if(irq == IRQ_Invalid) return;
@@ -81,7 +81,8 @@ void TIM1_CC_IRQHandler(void)
   if(TIM1CC_Cb) TIM1CC_Cb(TIM1CC_CbArg);
 }
 
-void IRQ_EnableTIMCC(void *tim, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object)
+void IRQ_EnableTIMCC(TIM_TypeDef *tim, IRQ_Priority_t priority, IRQ_Handler_t handler,
+  void *object)
 {
   if(tim != TIM1) return;
   TIM1CC_Cb = handler;
@@ -90,7 +91,7 @@ void IRQ_EnableTIMCC(void *tim, IRQ_Priority_t priority, IRQ_Handler_t handler, 
   NVIC_EnableIRQ(TIM1_CC_IRQn);
 }
 
-void IRQ_ClearPendingTIM(void *tim)
+void IRQ_ClearPendingTIM(TIM_TypeDef *tim)
 {
   IRQn_Type irq = irq_get_tim(tim);
   if(irq == IRQ_Invalid) return;
@@ -117,7 +118,8 @@ static void irq_set_uart(void *uart, IRQ_Handler_t handler, void *object)
   }
 }
 
-void IRQ_EnableUART(void *uart, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object)
+void IRQ_EnableUART(USART_TypeDef *uart, IRQ_Priority_t priority, IRQ_Handler_t handler,
+  void *object)
 {
   IRQn_Type irq = irq_get_uart(uart);
   if(irq == IRQ_Invalid) return;
@@ -126,14 +128,14 @@ void IRQ_EnableUART(void *uart, IRQ_Priority_t priority, IRQ_Handler_t handler, 
   NVIC_EnableIRQ(irq);
 }
 
-void IRQ_DisableUART(void *uart)
+void IRQ_DisableUART(USART_TypeDef *uart)
 {
   IRQn_Type irq = irq_get_uart(uart);
   if(irq == IRQ_Invalid) return;
   NVIC_DisableIRQ(irq);
 }
 
-void IRQ_ClearPendingUART(void *uart)
+void IRQ_ClearPendingUART(USART_TypeDef *uart)
 {
   IRQn_Type irq = irq_get_uart(uart);
   if(irq == IRQ_Invalid) return;
@@ -176,7 +178,7 @@ static void irq_set_i2c(void *i2c, IRQ_Handler_t event, IRQ_Handler_t error, voi
   }
 }
 
-void IRQ_EnableI2C(void *i2c, IRQ_Priority_t priority, IRQ_Handler_t event,
+void IRQ_EnableI2C(I2C_TypeDef *i2c, IRQ_Priority_t priority, IRQ_Handler_t event,
   IRQ_Handler_t error, void *object)
 {
   IRQn_Type ev = irq_get_i2c_ev(i2c);
@@ -192,7 +194,7 @@ void IRQ_EnableI2C(void *i2c, IRQ_Priority_t priority, IRQ_Handler_t event,
   }
 }
 
-void IRQ_DisableI2C(void *i2c)
+void IRQ_DisableI2C(I2C_TypeDef *i2c)
 {
   IRQn_Type ev = irq_get_i2c_ev(i2c);
   IRQn_Type er = irq_get_i2c_er(i2c);
@@ -200,7 +202,7 @@ void IRQ_DisableI2C(void *i2c)
   if(er != IRQ_Invalid) NVIC_DisableIRQ(er);
 }
 
-void IRQ_ClearPendingI2C(void *i2c)
+void IRQ_ClearPendingI2C(I2C_TypeDef *i2c)
 {
   IRQn_Type ev = irq_get_i2c_ev(i2c);
   IRQn_Type er = irq_get_i2c_er(i2c);
@@ -228,7 +230,7 @@ static void irq_set_spi(void *spi, IRQ_Handler_t handler, void *object)
   }
 }
 
-void IRQ_EnableSPI(void *spi, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object)
+void IRQ_EnableSPI(SPI_TypeDef *spi, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object)
 {
   IRQn_Type irq = irq_get_spi(spi);
   if(irq == IRQ_Invalid) return;
@@ -237,14 +239,14 @@ void IRQ_EnableSPI(void *spi, IRQ_Priority_t priority, IRQ_Handler_t handler, vo
   NVIC_EnableIRQ(irq);
 }
 
-void IRQ_DisableSPI(void *spi)
+void IRQ_DisableSPI(SPI_TypeDef *spi)
 {
   IRQn_Type irq = irq_get_spi(spi);
   if(irq == IRQ_Invalid) return;
   NVIC_DisableIRQ(irq);
 }
 
-void IRQ_ClearPendingSPI(void *spi)
+void IRQ_ClearPendingSPI(SPI_TypeDef *spi)
 {
   IRQn_Type irq = irq_get_spi(spi);
   if(irq == IRQ_Invalid) return;

@@ -100,9 +100,9 @@ static void pwm_output_takes_its_duty(void)
   PWM_Init(&pwm);
   out = (DOUT_t){ .pwm = &pwm, .channel = TIM_CH2 };
   DOUT_Init(&out);
-  TEST_Equal(DOUT_Duty(&out, 25.0f), 25.0f, "duty");
+  TEST_Equal(DOUT_SetDuty(&out, 25.0f), 25.0f, "duty");
   TEST_Equal(TIM1->CCR2, 250, "compare value");
-  TEST_Equal(DOUT_Duty(&out, 150.0f), 100.0f, "clamped");
+  TEST_Equal(DOUT_SetDuty(&out, 150.0f), 100.0f, "clamped");
   DOUT_Rst(&out);
   TEST_Equal(TIM1->CCR2, 0, "reset");
   DOUT_Set(&out);

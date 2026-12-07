@@ -1,6 +1,9 @@
-// hal/stm32wb/itf/usb_wb.c
+// hal/stm32/itf/usb_fsdev.c
 
 #include "usb.h"
+
+// USB device block with packet memory in 16-bit halfwords, the one of STM32WB and STM32G4
+#if defined(STM32WB) || defined(STM32G4)
 
 #include "gpio.h"
 
@@ -15,7 +18,7 @@
 #define PMA_COUNT_MASK 0x03FFu
 
 static inline volatile uint16_t *pma(uint16_t offset) {
-  return (volatile uint16_t *)(USB1_PMAADDR + offset);
+  return (volatile uint16_t *)(USB_PMAADDR + offset);
 }
 
 static void pma_write(uint16_t offset, const uint8_t *src, uint16_t len)
@@ -231,9 +234,11 @@ static void irq_handler(USB_t *usb)
 
 //-------------------------------------------------------------------------------------------- Init
 
-// `PA11` and `PA12` on alternate function 10
+#if defined(STM32WB)
+// `PA11` and `PA12` on alternate function 10, on STM32G4 the block takes them by itself
 static const GPIO_Map_t USB_DM_MAP = { .port = GPIOA, .pin = 11, .alternate = 10 };
 static const GPIO_Map_t USB_DP_MAP = { .port = GPIOA, .pin = 12, .alternate = 10 };
+#endif
 
 // Packet memory map: buffer table first, then one IN and one OUT buffer per used endpoint
 static status_t pma_map(USB_t *usb)
@@ -266,8 +271,10 @@ status_t USB_Init(USB_t *usb)
   usb->_setup_pending = false;
   usb->_address = 0;
   RCC_EnableUSB();
-  GPIO_InitAlternate(&USB_DM_MAP, false);
-  GPIO_InitAlternate(&USB_DP_MAP, false);
+  #if defined(STM32WB)
+    GPIO_InitAlternate(&USB_DM_MAP, false);
+    GPIO_InitAlternate(&USB_DP_MAP, false);
+  #endif
   // Transceiver power-up takes 1us before reset can be released.
   USB->CNTR = USB_CNTR_FRES;
   for(volatile uint32_t i = 0; i < 128; i++);
@@ -353,7 +360,7 @@ status_t USB_Send(USB_t *usb, uint8_t ep, const uint8_t *data, uint16_t len, boo
   if(!usb->_init || ep >= USB_EP_LIMIT || !(usb->ep[ep].tx || !ep)) return ERR;
   USB_Ep_t *endpoint = &usb->ep[ep];
   // Checks and state live in one critical section: a bus reset in between would
-  // deactivate the endpoint and `tx_load` would arm it right back
+  // deactivate the endpoint and `tx_load` would arm it right back.
   uint32_t primask = __get_PRIMASK();
   __disable_irq();
   status_t ret = OK;
@@ -374,3 +381,4 @@ status_t USB_Send(USB_t *usb, uint8_t ep, const uint8_t *data, uint16_t len, boo
 }
 
 //-------------------------------------------------------------------------------------------------
+#endif

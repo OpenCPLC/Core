@@ -58,7 +58,7 @@ static void time_from_a_set_clock(void)
   RTC_SetTimestamp(1800000000);
   TEST_Check(JRN_Insert(3, 0) == OK, "set clock");
   power_up();
-  PDB_Query_t query = { .dir = PDB_Asc };
+  PDB_Query_t query = { .dir = PDB_Dir_Asc };
   TEST_Equal(JRN_Select(&query, &mbb), 3, "records");
   JRN_t *record = (JRN_t *)mbb.buffer;
   for(uint8_t i = 0; i < 3; i++) {
@@ -78,7 +78,7 @@ static void records_by_code_and_timestamps(void)
   RTC_Init();
   RTC_SetTimestamp(1800000000);
   for(uint16_t i = 0; i < 10; i++) TEST_Check(JRN_Insert(i % 3, i) == OK, "record %u", i);
-  PDB_Query_t query = { .dir = PDB_Desc };
+  PDB_Query_t query = { .dir = PDB_Dir_Desc };
   TEST_Equal(JRN_Count(&query), 10, "records");
   TEST_Equal(JRN_SelectCode(&query, 1, &mbb), 3, "code 1");
   TEST_Equal(mbb.size, 3 * sizeof(JRN_t), "buffer holds three");

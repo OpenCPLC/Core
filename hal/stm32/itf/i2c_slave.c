@@ -4,14 +4,8 @@
 
 //---------------------------------------------------------------------------------------- Handlers
 
-// Sequence mode with a register pointer is not implemented: the interrupt is a no-op
-static void sequence_handler(I2C_Slave_t *i2c)
-{
-  unused(i2c);
-}
-
 // Every transaction starts at register `0` and walks up one byte at a time
-static void simple_handler(I2C_Slave_t *i2c)
+static void irq_handler(I2C_Slave_t *i2c)
 {
   uint32_t isr = i2c->reg->ISR;
   if(isr & I2C_ISR_ADDR) {
@@ -51,10 +45,9 @@ static void simple_handler(I2C_Slave_t *i2c)
 void I2C_Slave_Init(I2C_Slave_t *i2c)
 {
   RCC_EnableI2C(i2c->reg);
-  IRQ_Handler_t handler = (IRQ_Handler_t)(i2c->sequence ? sequence_handler : simple_handler);
-  IRQ_EnableI2C(i2c->reg, i2c->irq_priority, handler, NULL, i2c);
-  GPIO_InitAlternate(&I2C_SCL_MAP[i2c->scl], i2c->pull_up);
-  GPIO_InitAlternate(&I2C_SDA_MAP[i2c->sda], i2c->pull_up);
+  IRQ_EnableI2C(i2c->reg, i2c->irq_priority, (IRQ_Handler_t)irq_handler, NULL, i2c);
+  I2C_InitPin(&I2C_SCL_MAP[i2c->scl], i2c->pull_up);
+  I2C_InitPin(&I2C_SDA_MAP[i2c->sda], i2c->pull_up);
   i2c->reg->TIMINGR = i2c->timing;
   i2c->reg->CR1 &= ~I2C_CR1_DNF;
   i2c->reg->OAR1 = (i2c->addr << 1) | I2C_OAR1_OA1EN;

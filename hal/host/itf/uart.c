@@ -222,6 +222,7 @@ uint16_t UART_Receiving(UART_t *uart)
 
 // Frames waiting in the RX queue, the count `MODBUS_Loop` polls
 uint16_t UART_MessageCount(UART_t *uart) { return BUFF_MessageCount(uart->buff); }
+bool UART_ReceiveCompleted(UART_t *uart) { return BUFF_MessageCount(uart->buff) != 0; }
 
 //------------------------------------------------------------------------------------------- Utils
 

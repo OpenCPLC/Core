@@ -13,6 +13,9 @@
 #elif defined(STM32WB)
   #include <stm32wbxx.h>
   #include "dma_wb.h"
+#elif defined(STM32G4)
+  #include <stm32g4xx.h>
+  #include "dma_g4.h"
 #endif
 
 //------------------------------------------------------------------------------------------- Types

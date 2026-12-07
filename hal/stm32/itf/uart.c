@@ -17,6 +17,7 @@ static void dma_handler(UART_t *uart)
     uart->reg->CR1 |= USART_CR1_TCIE;
     uart->_tx_busy = false;
   }
+  if(uart->Callback) uart->Callback(uart->callback_arg);
 }
 
 static void irq_handler(UART_t *uart)
@@ -46,6 +47,14 @@ static void irq_handler(UART_t *uart)
     uart->reg->ICR = USART_ICR_RTOCF;
     BUFF_Break(uart->buff);
   }
+  if(uart->Callback) uart->Callback(uart->callback_arg);
+}
+
+// Frame closed by the timer of a port without the hardware receiver timeout
+static void timeout_handler(UART_t *uart)
+{
+  BUFF_Break(uart->buff);
+  if(uart->Callback) uart->Callback(uart->callback_arg);
 }
 
 //-------------------------------------------------------------------------------------------- Init
@@ -54,24 +63,27 @@ static void dma_setup(UART_t *uart)
 {
   DMA_SetRegisters(uart->dma, &uart->_dma);
   RCC_EnableDMA(uart->_dma.reg);
-  uart->_dma.mux->CCR &= ~0x3Fu;
+  uart->_dma.mux->CCR &= ~DMAMUX_CxCR_DMAREQ_ID;
   switch((uint32_t)uart->reg) {
-    case (uint32_t)USART1:  uart->_dma.mux->CCR |= DMAMUX_REQ_USART1_TX; break;
+    case (uint32_t)USART1:    uart->_dma.mux->CCR |= DMAMUX_REQ_USART1_TX; break;
     #ifdef USART2
-    case (uint32_t)USART2:  uart->_dma.mux->CCR |= DMAMUX_REQ_USART2_TX; break;
+      case (uint32_t)USART2:  uart->_dma.mux->CCR |= DMAMUX_REQ_USART2_TX; break;
     #endif
     #ifdef USART3
-    case (uint32_t)USART3:  uart->_dma.mux->CCR |= DMAMUX_REQ_USART3_TX; break;
+      case (uint32_t)USART3:  uart->_dma.mux->CCR |= DMAMUX_REQ_USART3_TX; break;
     #endif
     #ifdef USART4
-    case (uint32_t)USART4:  uart->_dma.mux->CCR |= DMAMUX_REQ_USART4_TX; break;
+      case (uint32_t)USART4:  uart->_dma.mux->CCR |= DMAMUX_REQ_USART4_TX; break;
     #endif
     #ifdef UART4
-    case (uint32_t)UART4:   uart->_dma.mux->CCR |= DMAMUX_REQ_USART4_TX; break;
+      case (uint32_t)UART4:   uart->_dma.mux->CCR |= DMAMUX_REQ_UART4_TX; break;
     #endif
-    case (uint32_t)LPUART1: uart->_dma.mux->CCR |= DMAMUX_REQ_LPUART1_TX; break;
+    #ifdef UART5
+      case (uint32_t)UART5:   uart->_dma.mux->CCR |= DMAMUX_REQ_UART5_TX; break;
+    #endif
+    case (uint32_t)LPUART1:   uart->_dma.mux->CCR |= DMAMUX_REQ_LPUART1_TX; break;
     #ifdef LPUART2
-    case (uint32_t)LPUART2: uart->_dma.mux->CCR |= DMAMUX_REQ_LPUART2_TX; break;
+      case (uint32_t)LPUART2: uart->_dma.mux->CCR |= DMAMUX_REQ_LPUART2_TX; break;
     #endif
     default: break;
   }
@@ -81,15 +93,36 @@ static void dma_setup(UART_t *uart)
   uart->_dma.cha->CCR = DMA_CCR_MINC | DMA_CCR_DIR | DMA_CCR_TCIE;
 }
 
-// LPUART counts the baud in 1/256 of a clock, USART in whole clocks
-static void set_baudrate(UART_t *uart)
+// Kernel clock dividers of `PRESC`, by code
+static const uint16_t PRESC_DIV[] = { 1, 2, 4, 6, 8, 10, 12, 16, 32, 64, 128, 256 };
+
+// `BRR` for `clock` divided by `div`, rounded
+static uint64_t brr_of(uint64_t clock, uint32_t baud, uint16_t div)
+{
+  uint64_t step = (uint64_t)div * baud;
+  return (clock + step / 2) / step;
+}
+
+// LPUART counts the baud in 1/256 of a clock, USART in whole clocks.
+// A baud too slow for 20 bits of LPUART or 16 of USART takes the least `PRESC` divider that fits.
+// Every other baud leaves `PRESC` at `0`.
+// A port without the prescaler, a basic USART of STM32G0, reads `0` back and stays undivided.
+static void set_baudrate(UART_t *uart, uint32_t clock_Hz)
 {
   bool lpuart = uart->reg == LPUART1;
   #ifdef LPUART2
-  lpuart |= uart->reg == LPUART2;
+    lpuart |= uart->reg == LPUART2;
   #endif
-  if(lpuart) uart->reg->BRR = ((uint64_t)256 * SystemCoreClock + uart->baud / 2) / uart->baud;
-  else uart->reg->BRR = (SystemCoreClock + uart->baud / 2) / uart->baud;
+  uint64_t clock = lpuart ? (uint64_t)clock_Hz * 256 : clock_Hz;
+  uint32_t limit = lpuart ? 0xFFFFFu : 0xFFFFu;
+  uint32_t baud = uart->baud;
+  uint8_t code = 0;
+  while(code + 1u < array_len(PRESC_DIV) && brr_of(clock, baud, PRESC_DIV[code]) > limit) code++;
+  if(code || uart->reg->PRESC) {
+    uart->reg->PRESC = code;
+    code = (uint8_t)uart->reg->PRESC;
+  }
+  uart->reg->BRR = (uint32_t)brr_of(clock, baud, PRESC_DIV[code]);
 }
 
 static bool is_ready(UART_t *uart)
@@ -107,9 +140,12 @@ void UART_Init(UART_t *uart)
   BUFF_Init(uart->buff);
   dma_setup(uart);
   RCC_EnableUART(uart->reg);
+  // A port that wakes the core runs from its own clock, the others from the bus clock
+  uint32_t clock_Hz = uart->wakeup ? RCC_WakeupUART(uart->reg) : 0;
+  uart->wakeup = clock_Hz != 0;
   GPIO_InitAlternate(&UART_TX_MAP[uart->tx], false);
   GPIO_InitAlternate(&UART_RX_MAP[uart->rx], false);
-  set_baudrate(uart);
+  set_baudrate(uart, clock_Hz ? clock_Hz : SystemCoreClock);
   uart->reg->CR1 = 0;
   uart->reg->CR2 = 0;
   uart->reg->CR3 = 0;
@@ -123,8 +159,9 @@ void UART_Init(UART_t *uart)
     case UART_StopBits_2:   uart->reg->CR2 |= USART_CR2_STOP_1; break;
     case UART_StopBits_1_5: uart->reg->CR2 |= USART_CR2_STOP_0 | USART_CR2_STOP_1; break;
   }
-  // Parity occupies the most significant bit of the word, so 8 data bits with a parity
-  // bit is a 9-bit word (`M0`). Leaving `M` at 8 would send 7 data bits plus parity
+  // Parity occupies the most significant bit of the word,
+  // so 8 data bits with a parity bit is a 9-bit word (`M0`).
+  // Leaving `M` at 8 would send 7 data bits plus parity.
   switch(uart->parity) {
     case UART_Parity_None: break;
     case UART_Parity_Odd:  uart->reg->CR1 |= USART_CR1_M0 | USART_CR1_PCE | USART_CR1_PS; break;
@@ -136,8 +173,8 @@ void UART_Init(UART_t *uart)
     uint64_t nbr =
       ((uint64_t)SystemCoreClock / uart->tim->prescaler) * uart->timeout + uart->baud / 2;
     uart->tim->auto_reload = (uint32_t)(nbr / uart->baud);
-    uart->tim->Callback = (void (*)(void *))(void (*)(void))BUFF_Break;
-    uart->tim->callback_arg = (void *)uart->buff;
+    uart->tim->Callback = (void (*)(void *))(void (*)(void))timeout_handler;
+    uart->tim->callback_arg = uart;
     uart->tim->irq_priority = uart->irq_priority;
     uart->tim->one_pulse_mode = true;
     if(uart->timeout) {
@@ -156,6 +193,7 @@ void UART_Init(UART_t *uart)
   IRQ_EnableDMA(uart->dma, uart->irq_priority, (IRQ_Handler_t)dma_handler, uart);
   IRQ_EnableUART(uart->reg, uart->irq_priority, (IRQ_Handler_t)irq_handler, uart);
   uart->_init = true;
+  if(uart->wakeup) uart->reg->CR1 |= USART_CR1_UESM;
   uart->reg->CR1 |= USART_CR1_RXNEIE_RXFNEIE | USART_CR1_TE | USART_CR1_RE | USART_CR1_UE;
   while(!is_ready(uart)) __NOP();
 }
@@ -170,8 +208,8 @@ void UART_ReInit(UART_t *uart)
   if(uart->tim) {
     TIM_InterruptDisable(uart->tim);
     TIM_Disable(uart->tim);
-    IRQ_DisableTIM(uart->tim);
-    IRQ_ClearPendingTIM(uart->tim);
+    IRQ_DisableTIM(uart->tim->reg);
+    IRQ_ClearPendingTIM(uart->tim->reg);
   }
   uart->reg->CR1 &= ~(USART_CR1_TCIE | USART_CR1_RXNEIE_RXFNEIE | USART_CR1_RTOIE);
   uart->reg->CR2 &= ~USART_CR2_RTOEN;
@@ -306,6 +344,7 @@ status_t UART_SendPolled(UART_t *uart, const uint8_t *data, uint16_t len)
 
 //----------------------------------------------------------------------------------------- Receive
 
+bool UART_ReceiveCompleted(UART_t *uart) { return BUFF_MessageCount(uart->buff) != 0; }
 uint16_t UART_Size(UART_t *uart) { return BUFF_Size(uart->buff); }
 uint16_t UART_MessageCount(UART_t *uart) { return BUFF_MessageCount(uart->buff); }
 uint16_t UART_Read(UART_t *uart, uint8_t *data) { return BUFF_Read(uart->buff, data); }

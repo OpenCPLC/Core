@@ -21,14 +21,8 @@
   #define AIN_LOG_LEVEL LOG_LEVEL_ERR
 #endif
 
-// Upper resistor (near VCC) in measurement branch, can be adjusted in custom designs
-#ifndef AIN_RESISTOR_UP
-  #define AIN_RESISTOR_UP 340
-#endif
-
-// Lower resistor (near GND) in measurement branch, can be adjusted in custom designs
-#ifndef AIN_RESISTOR_DOWN
-  #define AIN_RESISTOR_DOWN 160
+#if defined(AIN_RESISTOR_UP) || defined(AIN_RESISTOR_DOWN)
+  #error "The input divider is in fields `resistor_up` and `resistor_down` of `AIN_t`"
 #endif
 
 // Conversion time per sample in ADC cycles,
@@ -71,16 +65,20 @@ _Static_assert(AIN_OVERSAMPLING_RATIO >= ADC_OversamplingRatio_16,
 
 /**
  * @brief Analog input (AIN) structure for ADC measurement handling.
- * @param name Name of analog input.
- * @param data Pointer to ADC data buffer.
- * @param count Number of samples in buffer.
- * @param mode_4_20mA `true` if input works in 4-20 mA (or 2-10V) mode.
- * @param ema Smoothing between windows for slowly varying signals, as a shift:
- * time constant ~ window time × 2^ema, `0` = off. Integer filter, sub-LSB resolution.
- * @param thresh_high_uV Upper threshold limit [µV], `0` = off.
- * @param thresh_low_uV Lower threshold limit [µV], `0` = off.
- * @param tick Timestamp for sampling / filtering.
+ * @param[in] name Name of analog input
+ * @param[in] data Pointer to ADC data buffer
+ * @param[in] count Number of samples in buffer
+ * @param[in] resistor_up Upper resistor of the input divider, near the input,
+ *   in the unit of `resistor_down`
+ * @param[in] resistor_down Lower resistor of the input divider, near ground; `0` leaves
+ *   the input without a divider, reading its share of the supply as a potentiometer does
+ * @param[in] mode_4_20mA `true` if input works in 4-20mA (or 2-10V) mode
+ * @param[in] ema Smoothing between windows for slowly varying signals, as a shift:
+ *   time constant ~ window time × 2^ema, `0` = off; integer filter, sub-LSB resolution
+ * @param[in] thresh_high_uV Upper threshold limit [µV], `0` = off
+ * @param[in] thresh_low_uV Lower threshold limit [µV], `0` = off
  * Internal:
+ * @param _tick Tick of the next filter step, a recording window after the last one
  * @param _raw Filter cache: raw value in Q16
  * @param _init Filter already seeded
  */
@@ -88,11 +86,14 @@ typedef struct {
   const char *name;
   uint16_t *data;
   uint16_t count;
+  uint32_t resistor_up;
+  uint32_t resistor_down;
   bool mode_4_20mA;
   uint8_t ema;
   uint32_t thresh_high_uV;
   uint32_t thresh_low_uV;
-  uint64_t tick;
+  // internal
+  uint64_t _tick;
   uint32_t _raw;
   bool _init;
 } AIN_t;
@@ -145,7 +146,7 @@ float AIN_Voltage_V(AIN_t *ain);
 float AIN_Current_mA(AIN_t *ain);
 
 /**
- * @brief Input value as percent of the working range, with range check, full precision.
+ * @brief Input value as percent of the working range, `AIN_Normalized` times 100.
  * @return Value [0-100%], `±INF` out of range
  */
 float AIN_Percent(AIN_t *ain);
@@ -153,27 +154,10 @@ float AIN_Percent(AIN_t *ain);
 /**
  * @brief Input value normalized to the working range: 0-10V, or the 2-10V window
  * when `mode_4_20mA` is set, with range check, full precision.
+ * An input without a divider gives its share of the supply, without range check.
  * @return Value [0-1], `±INF` out of range
  */
 float AIN_Normalized(AIN_t *ain);
-
-/**
- * @brief Potentiometer voltage, full precision.
- * @return Voltage in range [0-3.3V]
- */
-float POT_Voltage_V(AIN_t *ain);
-
-/**
- * @brief Potentiometer position as percent, full precision.
- * @return Position [0-100%]
- */
-float POT_Percent(AIN_t *ain);
-
-/**
- * @brief Potentiometer position normalized, full precision.
- * @return Position [0-1]
- */
-float POT_Normalized(AIN_t *ain);
 
 //-------------------------------------------------------------------------------------------------
 #endif

@@ -40,32 +40,19 @@ static void begin(PWMI_t *pwmi)
   if(!pwmi->prescaler) pwmi->prescaler = 1;
   pwmi->reg->PSC = pwmi->prescaler - 1;
   pwmi->reg->ARR = TIM_Is32bit(pwmi->reg) ? 0xFFFFFFFF : 0xFFFF;
-  // CH3 and CH4 are unusable without their external trigger,
-  // and a trigger without its channel must never reach `EXTI_Off`:
-  // it was never initialized
-  if(pwmi->channel[TIM_CH3] && !pwmi->trig3) pwmi->channel[TIM_CH3] = 0;
-  if(pwmi->channel[TIM_CH4] && !pwmi->trig4) pwmi->channel[TIM_CH4] = 0;
-  if(!pwmi->channel[TIM_CH3]) pwmi->trig3 = NULL;
-  if(!pwmi->channel[TIM_CH4]) pwmi->trig4 = NULL;
-  if(pwmi->channel[TIM_CH3] && pwmi->trig3) {
-    pwmi->trig3->port = TIM_CHx_MAP[pwmi->channel[TIM_CH3]].port;
-    pwmi->trig3->pin = TIM_CHx_MAP[pwmi->channel[TIM_CH3]].pin;
-    pwmi->trig3->rise_detect = true;
-    pwmi->trig3->fall_detect = false;
-    pwmi->trig3->irq_priority = pwmi->irq_priority;
-    pwmi->trig3->RiseHandler = (EXTI_Handler_t)trigger;
-    pwmi->trig3->rise_arg = pwmi;
-    EXTI_Init(pwmi->trig3);
-  }
-  if(pwmi->channel[TIM_CH4] && pwmi->trig4) {
-    pwmi->trig4->port = TIM_CHx_MAP[pwmi->channel[TIM_CH4]].port;
-    pwmi->trig4->pin = TIM_CHx_MAP[pwmi->channel[TIM_CH4]].pin;
-    pwmi->trig4->rise_detect = true;
-    pwmi->trig4->fall_detect = false;
-    pwmi->trig4->irq_priority = pwmi->irq_priority;
-    pwmi->trig4->RiseHandler = (EXTI_Handler_t)trigger;
-    pwmi->trig4->rise_arg = pwmi;
-    EXTI_Init(pwmi->trig4);
+  // The edge of a CH3 or CH4 pin comes through an interrupt of its own, armed for its turn
+  for(uint8_t i = 0; i < 2; i++) {
+    TIM_CHx_t pin = pwmi->channel[TIM_CH3 + i];
+    if(!pin) continue;
+    EXTI_t *trig = &pwmi->_trig[i];
+    trig->port = TIM_CHx_MAP[pin].port;
+    trig->pin = TIM_CHx_MAP[pin].pin;
+    trig->rise_detect = true;
+    trig->fall_detect = false;
+    trig->irq_priority = pwmi->irq_priority;
+    trig->RiseHandler = (EXTI_Handler_t)trigger;
+    trig->rise_arg = pwmi;
+    EXTI_Init(trig);
   }
   // Plain push-pull mapping like `pwm.c`: the front end defines the idle level,
   // and an internal pull-up would fight the opto-isolated inputs of the boards
@@ -73,14 +60,10 @@ static void begin(PWMI_t *pwmi)
     if(pwmi->channel[chan]) GPIO_InitAlternate(&TIM_CHx_MAP[pwmi->channel[chan]], false);
   }
   IRQ_EnableTIM(pwmi->reg, pwmi->irq_priority, (IRQ_Handler_t)irq_handler, pwmi);
-  #if(PWMI_AUTO_OVERSAMPLING)
   if(!pwmi->threshold) {
     if(TIM_Is32bit(pwmi->reg)) pwmi->threshold = 0xFFFFFF;
     else pwmi->threshold = 0xFFFF;
   }
-  #else
-  if(!pwmi->oversampling) pwmi->oversampling = 1;
-  #endif
   if(!pwmi->timeout_ms) pwmi->timeout_ms = (uint32_t)timeout_max_ms(pwmi);
 }
 
@@ -126,17 +109,13 @@ static void run(PWMI_t *pwmi)
       default: break;
     }
   }
-  #if(PWMI_AUTO_OVERSAMPLING)
-  if(pwmi->_count != PWMI_CONFIG_NOT_READY && pwmi->_reload[chan] < pwmi->threshold)
-    pwmi->_count++;
-  #else
-  if(pwmi->_count < pwmi->oversampling) pwmi->_count++;
-  #endif
+  bool more = pwmi->oversampling
+    ? pwmi->_count < pwmi->oversampling
+    : pwmi->_count != PWMI_CONFIG_NOT_READY && pwmi->_reload[chan] < pwmi->threshold;
+  if(more) pwmi->_count++;
   else {
-    #if(PWMI_AUTO_OVERSAMPLING)
     // The sentinel is not a sample count and would scale the reported frequency by 0xFFFF
     if(pwmi->_count != PWMI_CONFIG_NOT_READY) pwmi->_oversampling[chan] = pwmi->_count;
-    #endif
     pwmi->_count = 0;
     while(pwmi->_inc <= TIM_CH4 && !pwmi->channel[pwmi->_inc]) pwmi->_inc++;
     switch(pwmi->_inc) {
@@ -173,10 +152,10 @@ static void run(PWMI_t *pwmi)
           | (pwmi->filter << TIM_CCMR2_IC3F_Pos)
           | (pwmi->filter << TIM_CCMR2_IC4F_Pos);
         pwmi->reg->CCER = TIM_CCER_CC4P | TIM_CCER_CC3E | TIM_CCER_CC4E;
-        if(pwmi->trig3) EXTI_On(pwmi->trig3);
+        EXTI_On(&pwmi->_trig[0]);
         break;
       case TIM_CH4:
-        if(pwmi->trig3) EXTI_Off(pwmi->trig3);
+        if(pwmi->channel[TIM_CH3]) EXTI_Off(&pwmi->_trig[0]);
         pwmi->reg->CCER = 0;
         pwmi->reg->SMCR = 0;
         pwmi->reg->CCMR1 = 0;
@@ -185,13 +164,13 @@ static void run(PWMI_t *pwmi)
           | (pwmi->filter << TIM_CCMR2_IC3F_Pos)
           | (pwmi->filter << TIM_CCMR2_IC4F_Pos);
         pwmi->reg->CCER = TIM_CCER_CC3P | TIM_CCER_CC3E | TIM_CCER_CC4E;
-        if(pwmi->trig4) EXTI_On(pwmi->trig4);
+        EXTI_On(&pwmi->_trig[1]);
         break;
       default:
         pwmi->reg->DIER &= ~TIM_DIER_TIE;
         pwmi->reg->CR1 &= ~TIM_CR1_CEN;
-        if(pwmi->trig3) EXTI_Off(pwmi->trig3);
-        if(pwmi->trig4) EXTI_Off(pwmi->trig4);
+        if(pwmi->channel[TIM_CH3]) EXTI_Off(&pwmi->_trig[0]);
+        if(pwmi->channel[TIM_CH4]) EXTI_Off(&pwmi->_trig[1]);
         pwmi->_inc = TIM_CH1;
         return;
     }
@@ -223,11 +202,7 @@ static bool is_running(PWMI_t *pwmi)
 
 static void publish_frequency(PWMI_t *pwmi, TIM_Channel_t chan)
 {
-  #if(PWMI_AUTO_OVERSAMPLING)
   uint16_t ovs = pwmi->_oversampling[chan];
-  #else
-  uint16_t ovs = pwmi->oversampling;
-  #endif
   if(!pwmi->_reload[chan]) {
     pwmi->frequency[chan] = NaN;
     return;

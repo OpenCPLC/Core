@@ -1,7 +1,7 @@
 // .tests/test_ain.c
 
 // Analog input `AIN_t` from the samples of its recording window, set as the ADC leaves them:
-// the input voltage through the divider of `AIN_RESISTOR_UP` and `AIN_RESISTOR_DOWN`,
+// the input voltage through the divider of `resistor_up` and `resistor_down`,
 // read against the supply at the 16× scale.
 // Units, the 2-10V window of a 4-20mA loop, range and threshold verdicts as `±Inf`,
 // the reference channel that takes the supply out, and the filter of the window.
@@ -15,10 +15,18 @@ static uint16_t samples[WINDOW];
 static AIN_t ain;
 static float supply_V;
 
-// Input fresh as after a reset: no reference, 3.3V of supply
+// Input fresh as after a reset, behind the 340:160 divider of the board: no reference,
+// 3.3V of supply
 static void input(bool mode_4_20mA)
 {
-  ain = (AIN_t){ .name = "AI1", .data = samples, .count = WINDOW, .mode_4_20mA = mode_4_20mA };
+  ain = (AIN_t){
+    .name = "AI1",
+    .data = samples,
+    .count = WINDOW,
+    .resistor_up = 340,
+    .resistor_down = 160,
+    .mode_4_20mA = mode_4_20mA,
+  };
   AIN_SetVref(NULL);
   supply_V = 3.3f;
 }
@@ -38,7 +46,8 @@ static void fill(uint16_t *window, uint16_t value)
 // the next reading takes it, a window time later.
 static void feed(float input_V)
 {
-  fill(samples, sample(input_V * AIN_RESISTOR_DOWN / (AIN_RESISTOR_UP + AIN_RESISTOR_DOWN)));
+  uint32_t up = ain.resistor_up, down = ain.resistor_down;
+  fill(samples, sample(down ? input_V * down / (up + down) : input_V));
   TEST_Run(AIN_AVERAGE_TIME_ms);
 }
 
@@ -133,11 +142,29 @@ static void window_filters_its_samples(void)
   TEST_Near(AIN_Voltage_V(&ain), 5.0f, 0.001f, "same window, no step");
 }
 
+// An input without a divider reads its share of the supply, as a potentiometer across it does:
+// against a measured 3.0V supply its pin reads true, and half of it is half, not 3.0V of 3.3V.
+static void input_without_divider_reads_its_share_of_the_supply(void)
+{
+  static uint16_t references[WINDOW];
+  static AIN_t vref = { .name = "VREF", .data = references, .count = WINDOW };
+  input(false);
+  ain.resistor_up = 0;
+  ain.resistor_down = 0;
+  supply_V = 3.0f;
+  AIN_SetVref(&vref);
+  fill(references, sample(ADC_VREFINT_CAL * 3.0f / 4095));
+  feed(1.5f);
+  TEST_Near(AIN_Voltage_V(&ain), 1.5f, 0.001f, "pin voltage");
+  TEST_Near(AIN_Percent(&ain), 50.0f, 0.01f, "half the supply");
+}
+
 //-------------------------------------------------------------------------------------------------
 
 void TEST_Cases(void)
 {
   TEST(input_scales_to_its_units);
+  TEST(input_without_divider_reads_its_share_of_the_supply);
   TEST(loop_spans_its_window_and_breaks_open);
   TEST(range_and_thresholds_give_infinity);
   TEST(reference_takes_the_supply_out);

@@ -232,9 +232,9 @@ void ADC_Stop(ADC_t *adc)
       adc->reg->IER &= ~ADC_IER_EOCIE;
       break;
     #if(ADC_RECORD)
-    case ADC_State_Record:
-      adc->record._dma.cha->CCR &= ~DMA_CCR_EN;
-      break;
+      case ADC_State_Record:
+        adc->record._dma.cha->CCR &= ~DMA_CCR_EN;
+        break;
     #endif
     default: break;
   }
@@ -342,22 +342,23 @@ void ADC_Init(ADC_t *adc)
   uint32_t freq_Hz = ADC_Frequency_Hz(adc);
   ADC_Delay_us(freq_Hz ? 4000000u / freq_Hz + 1 : 100);
   #if(ADC_RECORD)
-  if(adc->record.chan) {
-    DMA_SetRegisters(adc->record.dma, &adc->record._dma);
-    RCC_EnableDMA(adc->record._dma.reg);
-    adc->reg->CFGR &= ~ADC_CFGR_DMAEN;
-    adc->record._dma.mux->CCR = (adc->record._dma.mux->CCR & ~0x3Fu) | DMAMUX_REQ_ADC;
-    adc->record._dma.cha->CPAR = (uint32_t)&adc->reg->DR;
-    adc->record._dma.cha->CCR = DMA_CCR_MINC | DMA_CCR_MSIZE_0 | DMA_CCR_PSIZE_0;
-    adc->reg->CFGR |= ADC_CFGR_DMAEN | ADC_CFGR_DMACFG;
-    IRQ_EnableDMA(adc->record.dma, adc->irq_priority, (IRQ_Handler_t)dma_handler, adc);
-  }
+    if(adc->record.chan) {
+      DMA_SetRegisters(adc->record.dma, &adc->record._dma);
+      RCC_EnableDMA(adc->record._dma.reg);
+      adc->reg->CFGR &= ~ADC_CFGR_DMAEN;
+      adc->record._dma.mux->CCR = (adc->record._dma.mux->CCR & ~DMAMUX_CxCR_DMAREQ_ID)
+        | DMAMUX_REQ_ADC;
+      adc->record._dma.cha->CPAR = (uint32_t)&adc->reg->DR;
+      adc->record._dma.cha->CCR = DMA_CCR_MINC | DMA_CCR_MSIZE_0 | DMA_CCR_PSIZE_0;
+      adc->reg->CFGR |= ADC_CFGR_DMAEN | ADC_CFGR_DMACFG;
+      IRQ_EnableDMA(adc->record.dma, adc->irq_priority, (IRQ_Handler_t)dma_handler, adc);
+    }
   #endif
   ADC_InitGPIO(adc, adc->measure.chan, adc->measure.chan_count);
   #if(ADC_RECORD)
-  if(adc->record.chan) {
-    ADC_InitGPIO(adc, adc->record.chan, adc->record.chan_count);
-  }
+    if(adc->record.chan) {
+      ADC_InitGPIO(adc, adc->record.chan, adc->record.chan_count);
+    }
   #endif
   adc->reg->IER |= ADC_IER_OVRIE;
   IRQ_EnableADC(adc->irq_priority, (IRQ_Handler_t)irq_handler, adc);

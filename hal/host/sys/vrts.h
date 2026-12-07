@@ -21,7 +21,8 @@
 
 //------------------------------------------------------------------------------------------ Macros
 
-// Cast of a predicate for `timeout`
+// Cast a `bool (*)(MODULE_t *)` query to the `timeout` callback signature.
+// A query returning anything but `bool` draws `-Wcast-function-type`.
 #define WAIT_ (bool (*)(void *))
 // Time in milliseconds
 #define seconds(s) (1000 * (s))

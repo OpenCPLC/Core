@@ -24,9 +24,12 @@
 #define RCC_PLLSRC_HSI  2u
 #define RCC_PLLSRC_HSE  3u
 
+// Rounds of the `HSERDY` poll, about 0.5s at MSI 4MHz: the crystal starts in a few milliseconds
+#define RCC_HSE_START_LOOPS 0x80000u
+
 //------------------------------------------------------------------------------- RCC: Clock Enable
 
-void RCC_EnableTIM(void *tim)
+void RCC_EnableTIM(TIM_TypeDef *tim)
 {
   switch((uint32_t)tim) {
     case (uint32_t)TIM1:   RCC->APB2ENR  |= RCC_APB2ENR_TIM1EN; break;
@@ -39,7 +42,7 @@ void RCC_EnableTIM(void *tim)
   }
 }
 
-void RCC_EnableGPIO(void *gpio)
+void RCC_EnableGPIO(GPIO_TypeDef *gpio)
 {
   switch((uint32_t)gpio) {
     case (uint32_t)GPIOA: RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN; break;
@@ -52,7 +55,7 @@ void RCC_EnableGPIO(void *gpio)
   }
 }
 
-void RCC_EnableUART(void *uart)
+void RCC_EnableUART(USART_TypeDef *uart)
 {
   switch((uint32_t)uart) {
     case (uint32_t)USART1:  RCC->APB2ENR  |= RCC_APB2ENR_USART1EN; break;
@@ -61,7 +64,21 @@ void RCC_EnableUART(void *uart)
   }
 }
 
-void RCC_DisableUART(void *uart)
+uint32_t RCC_WakeupUART(USART_TypeDef *uart)
+{
+  uint32_t sel, line; // `CCIPR` field and EXTI line of the port, RM0434 table 63
+  switch((uint32_t)uart) {
+    case (uint32_t)USART1:  sel = RCC_CCIPR_USART1SEL_Pos;  line = EXTI_IMR1_IM24; break;
+    case (uint32_t)LPUART1: sel = RCC_CCIPR_LPUART1SEL_Pos; line = EXTI_IMR1_IM25; break;
+    default: return 0;
+  }
+  RCC->CCIPR = (RCC->CCIPR & ~(3u << sel)) | (2u << sel); // `10` = HSI16
+  RCC->CR |= RCC_CR_HSIKERON;
+  EXTI->IMR1 |= line;
+  return 16000000;
+}
+
+void RCC_DisableUART(USART_TypeDef *uart)
 {
   switch((uint32_t)uart) {
     case (uint32_t)USART1:  RCC->APB2ENR  &= ~RCC_APB2ENR_USART1EN; break;
@@ -70,7 +87,7 @@ void RCC_DisableUART(void *uart)
   }
 }
 
-void RCC_EnableI2C(void *i2c)
+void RCC_EnableI2C(I2C_TypeDef *i2c)
 {
   switch((uint32_t)i2c) {
     case (uint32_t)I2C1: RCC->APB1ENR1 |= RCC_APB1ENR1_I2C1EN; break;
@@ -79,7 +96,7 @@ void RCC_EnableI2C(void *i2c)
   }
 }
 
-void RCC_DisableI2C(void *i2c)
+void RCC_DisableI2C(I2C_TypeDef *i2c)
 {
   switch((uint32_t)i2c) {
     case (uint32_t)I2C1: RCC->APB1ENR1 &= ~RCC_APB1ENR1_I2C1EN; break;
@@ -88,7 +105,7 @@ void RCC_DisableI2C(void *i2c)
   }
 }
 
-void RCC_EnableSPI(void *spi)
+void RCC_EnableSPI(SPI_TypeDef *spi)
 {
   switch((uint32_t)spi) {
     case (uint32_t)SPI1: RCC->APB2ENR  |= RCC_APB2ENR_SPI1EN; break;
@@ -97,7 +114,7 @@ void RCC_EnableSPI(void *spi)
   }
 }
 
-void RCC_EnableDMA(void *dma)
+void RCC_EnableDMA(DMA_TypeDef *dma)
 {
   switch((uint32_t)dma) {
     case (uint32_t)DMA1: RCC->AHB1ENR |= RCC_AHB1ENR_DMA1EN; break;
@@ -184,6 +201,8 @@ static uint32_t set_msi(uint32_t range, uint32_t freq_Hz)
 
 uint32_t RCC_SetHSE(uint32_t xtal_Hz)
 {
+  // HSE32, the crystal of the radio, is the only one this family takes
+  if(xtal_Hz != 32000000) return 0;
   // Range 1 before `HSEON`: the HSE32 that also clocks the radio starts in the range it finds
   bool rise = xtal_Hz > SystemCoreClock;
   if(rise) {
@@ -191,33 +210,39 @@ uint32_t RCC_SetHSE(uint32_t xtal_Hz)
     set_flash_latency(xtal_Hz);
   }
   RCC->CR |= RCC_CR_HSEON;
-  while(!(RCC->CR & RCC_CR_HSERDY));
+  uint32_t loops = RCC_HSE_START_LOOPS;
+  while(!(RCC->CR & RCC_CR_HSERDY)) {
+    if(--loops) continue;
+    RCC->CR &= ~RCC_CR_HSEON;
+    return 0;
+  }
   RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | (RCC_SW_HSE << RCC_CFGR_SW_Pos);
   while(((RCC->CFGR & RCC_CFGR_SWS) >> RCC_CFGR_SWS_Pos) != RCC_SW_HSE);
   RCC->CR &= ~RCC_CR_PLLON;
-  if(xtal_Hz && !rise) {
+  if(!rise) {
     set_flash_latency(xtal_Hz);
     set_voltage_scale(xtal_Hz);
   }
-  SystemCoreClock = xtal_Hz ? xtal_Hz : SystemCoreClock;
+  SystemCoreClock = xtal_Hz;
   set_cpu2_prescaler(SystemCoreClock);
   return SystemCoreClock;
 }
 
 uint32_t RCC_SetPLL(uint32_t hse_Hz, uint8_t m, uint8_t n, uint8_t r)
 {
-  if(m < 1) m = 1; else if(m > 8) m = 8;
-  if(n < 8) n = 8; else if(n > 86) n = 86;
-  if(r < 2) r = 2; else if(r > 8) r = 8;
-  uint32_t freq_Hz;
+  // Limits of the reference manual and the datasheet: input 2.66MHz to 16MHz,
+  // VCO 96MHz to 344MHz, output 64MHz.
+  if(m < 1 || m > 8 || n < 6 || n > 127 || r < 2 || r > 8) return 0;
+  uint32_t input_Hz = (hse_Hz ? hse_Hz : 16000000) / m;
+  if(input_Hz < 2660000 || input_Hz > 16000000) return 0;
+  uint32_t vco_Hz = input_Hz * n;
+  if(vco_Hz < 96000000 || vco_Hz > 344000000) return 0;
+  uint32_t freq_Hz = vco_Hz / r;
+  if(freq_Hz > 64000000) return 0;
   if(hse_Hz) {
-    freq_Hz = (hse_Hz / m) * n / r;
-    RCC_SetHSE(hse_Hz);
+    if(!RCC_SetHSE(hse_Hz)) return 0;
   }
-  else {
-    freq_Hz = (16000000 / m) * n / r;
-    set_hsi16();
-  }
+  else set_hsi16();
   set_voltage_scale(freq_Hz);
   set_flash_latency(freq_Hz);
   RCC->CR &= ~RCC_CR_PLLON;
@@ -277,6 +302,18 @@ uint32_t RCC_ResetClock(void)
   return freq_Hz;
 }
 
+static void oscillator_on(uint32_t on, uint32_t ready)
+{
+  RCC->CR |= on;
+  while(!(RCC->CR & ready));
+}
+
+static void clock_switch(uint32_t sw)
+{
+  RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | (sw << RCC_CFGR_SW_Pos);
+  while(((RCC->CFGR & RCC_CFGR_SWS) >> RCC_CFGR_SWS_Pos) != sw);
+}
+
 //--------------------------------------------------------------------------------------------- PWR
 
 // `PWR` needs no clock enable on this family
@@ -290,16 +327,58 @@ void PWR_Sleep(PWR_SleepMode_t mode)
   // `PWR_SleepMode_Error` names a wakeup cause, not a mode, and sits past the table
   if(mode >= PWR_SleepMode_Error) return;
   if((PWR->SR2 & PWR_SR2_REGLPF) && (mode == PWR_SleepMode_Stop0)) return;
+  ADC_Suspend();
+  // The Stop 1 setup serves every mode, `LPMS` then takes the one asked for
+  uint32_t sw = PWR_StopEnter();
   PWR->CR1 = (PWR->CR1 & ~PWR_CR1_LPMS) | mode_bits[mode];
   if(mode == PWR_SleepMode_StandbySRAM) PWR->CR3 |= PWR_CR3_RRS;
   else PWR->CR3 &= ~PWR_CR3_RRS;
-  ADC_Suspend();
   SCB->SCR |= SCB_SCR_SLEEPDEEP_Msk;
-  PWR->SCR = 0x001Fu; // clear `CWUF1..5`
   __SEV(); __WFE(); __WFE();
   // `SLEEPDEEP` must not outlive the call: a later `__WFI` would enter Stop
   SCB->SCR &= ~SCB_SCR_SLEEPDEEP_Msk;
+  PWR_StopExit(sw);
   ADC_Resume();
+}
+
+// The clock tree is shared with CPU2: `HSEM_RCC` guards a change of it, and `HSEM_STOP` decides
+// which CPU moves the system clock to HSI16 before Stop, the sequence of ST examples.
+// `HSEM_RCC` takes a plain spin, since `PWR_Idle` runs with interrupts masked
+// and the other core holds a semaphore only for a few register writes.
+// HSE and PLL leave for HSI16, MSI stays: its range 2 would want more wait states at 16MHz.
+uint32_t PWR_StopEnter(void)
+{
+  PWR->CR1 = (PWR->CR1 & ~PWR_CR1_LPMS) | PWR_CR1_LPMS_0; // mode Stop 1
+  PWR->SCR = 0x001Fu; // clear `CWUF1..5`
+  uint32_t sw = (RCC->CFGR & RCC_CFGR_SW) >> RCC_CFGR_SW_Pos;
+  while(!HSEM_Take(HSEM_RCC));
+  bool held = HSEM_Take(HSEM_STOP);
+  bool cpu2_asleep = PWR->EXTSCR & (PWR_EXTSCR_C2DS | PWR_EXTSCR_C2SBF);
+  if(held && cpu2_asleep) HSEM_Give(HSEM_STOP);
+  if((!held || cpu2_asleep) && (sw == RCC_SW_HSE || sw == RCC_SW_PLL)) {
+    oscillator_on(RCC_CR_HSION, RCC_CR_HSIRDY);
+    clock_switch(RCC_SW_HSI);
+  }
+  HSEM_Give(HSEM_RCC);
+  return sw;
+}
+
+// Stop wakes on MSI or HSI16 with the PLL and HSE off. PLL, HSE, MSI range, regulator
+// and wait states keep their settings, so the oscillators the source takes only start again.
+void PWR_StopExit(uint32_t sw)
+{
+  HSEM_Give(HSEM_STOP);
+  while(!HSEM_Take(HSEM_RCC));
+  bool pll = sw == RCC_SW_PLL;
+  uint32_t src = pll
+    ? (RCC->PLLCFGR & RCC_PLLCFGR_PLLSRC) >> RCC_PLLCFGR_PLLSRC_Pos
+    : RCC_PLLSRC_NONE;
+  if(sw == RCC_SW_MSI || src == RCC_PLLSRC_MSI) oscillator_on(RCC_CR_MSION, RCC_CR_MSIRDY);
+  if(sw == RCC_SW_HSI || src == RCC_PLLSRC_HSI) oscillator_on(RCC_CR_HSION, RCC_CR_HSIRDY);
+  if(sw == RCC_SW_HSE || src == RCC_PLLSRC_HSE) oscillator_on(RCC_CR_HSEON, RCC_CR_HSERDY);
+  if(pll) oscillator_on(RCC_CR_PLLON, RCC_CR_PLLRDY);
+  clock_switch(sw);
+  HSEM_Give(HSEM_RCC);
 }
 
 void PWR_SetWakeup(PWR_WakeupPin_t pin, PWR_Edge_t edge)

@@ -81,12 +81,14 @@ typedef void (*IRQ_Handler_t)(void *);
 
 //------------------------------------------------------------------------------------------ Enable
 
-void IRQ_EnableTIM(void *tim, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object);
-void IRQ_EnableTIMCC(void *tim, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object);
-void IRQ_EnableUART(void *uart, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object);
-void IRQ_EnableI2C(void *i2c, IRQ_Priority_t priority, IRQ_Handler_t event,
+void IRQ_EnableTIM(TIM_TypeDef *tim, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object);
+void IRQ_EnableTIMCC(TIM_TypeDef *tim, IRQ_Priority_t priority, IRQ_Handler_t handler,
+  void *object);
+void IRQ_EnableUART(USART_TypeDef *uart, IRQ_Priority_t priority, IRQ_Handler_t handler,
+  void *object);
+void IRQ_EnableI2C(I2C_TypeDef *i2c, IRQ_Priority_t priority, IRQ_Handler_t event,
   IRQ_Handler_t error, void *object);
-void IRQ_EnableSPI(void *spi, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object);
+void IRQ_EnableSPI(SPI_TypeDef *spi, IRQ_Priority_t priority, IRQ_Handler_t handler, void *object);
 void IRQ_EnableADC(IRQ_Priority_t priority, IRQ_Handler_t handler, void *object);
 void IRQ_EnableDMA(DMA_CHx_t channel, IRQ_Priority_t priority, IRQ_Handler_t handler,
   void *object);
@@ -96,10 +98,10 @@ void IRQ_EnableUSB(IRQ_Priority_t priority, IRQ_Handler_t handler, void *object)
 
 //----------------------------------------------------------------------------------------- Disable
 
-void IRQ_DisableTIM(void *tim);
-void IRQ_DisableUART(void *uart);
-void IRQ_DisableI2C(void *i2c);
-void IRQ_DisableSPI(void *spi);
+void IRQ_DisableTIM(TIM_TypeDef *tim);
+void IRQ_DisableUART(USART_TypeDef *uart);
+void IRQ_DisableI2C(I2C_TypeDef *i2c);
+void IRQ_DisableSPI(SPI_TypeDef *spi);
 void IRQ_DisableADC(void);
 void IRQ_DisableDMA(DMA_CHx_t channel);
 void IRQ_DisableEXTI(uint8_t line);
@@ -107,10 +109,10 @@ void IRQ_DisableUSB(void);
 
 //----------------------------------------------------------------------------------- Clear pending
 
-void IRQ_ClearPendingTIM(void *tim);
-void IRQ_ClearPendingUART(void *uart);
-void IRQ_ClearPendingI2C(void *i2c);
-void IRQ_ClearPendingSPI(void *spi);
+void IRQ_ClearPendingTIM(TIM_TypeDef *tim);
+void IRQ_ClearPendingUART(USART_TypeDef *uart);
+void IRQ_ClearPendingI2C(I2C_TypeDef *i2c);
+void IRQ_ClearPendingSPI(SPI_TypeDef *spi);
 void IRQ_ClearPendingADC(void);
 void IRQ_ClearPendingDMA(DMA_CHx_t channel);
 void IRQ_ClearPendingEXTI(uint8_t line);

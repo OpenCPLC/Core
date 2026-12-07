@@ -22,17 +22,32 @@ typedef enum {
 
 #define MODBUS_IsError(status) ((status) >= MODBUS_Status_TooShort)
 
+/**
+ * @brief Modbus RTU slave over a register map.
+ * @param[in] uart Port of the bus
+ * @param[in] address Slave address
+ * @param[in] reg_read Registers a master reads
+ * @param[out] reg_write Registers a master writes, `reg_read` itself where one map serves both
+ * @param[in] reg_count Registers in a map
+ * @param[in] write_mask Per-register write permission, `true` = writable, `NULL` = all
+ * @param[out] update_flag Per-register flag set when a master changed the value
+ * Internal:
+ * @param _update_any A master changed a register since `MODBUS_HasUpdate`
+ * @param _tx Answer on its way out, a block of the heap
+ * @param _rx Request being served, a block of the heap
+ */
 typedef struct {
   UART_t *uart;
   uint8_t address;
   uint16_t *reg_read;
   uint16_t *reg_write;
   uint16_t reg_count;
-  const bool *write_mask; // per-register write permission (`true` = writable)
-  bool *update_flag; // set to `true` when register was updated by master
-  bool update_any;
-  uint8_t *buffer_tx;
-  uint8_t *buffer_rx;
+  const bool *write_mask;
+  bool *update_flag;
+  // internal
+  bool _update_any;
+  uint8_t *_tx;
+  uint8_t *_rx;
 } MODBUS_Slave_t;
 
 MODBUS_Status_t MODBUS_Loop(MODBUS_Slave_t *modbus);

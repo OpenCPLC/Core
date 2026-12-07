@@ -2,6 +2,13 @@
 
 Release history of **OpenCPLC Core**, newest first.
 
+## `0.7.0` STM32G474
+
+- **STM32G474** joins G0 and WB, USB and sleep included
+- UART wakes core from Stop, `VRTS_TICKLESS` idles without tick
+- API names unified, `CAP_t` one per timer: old code fails to build
+- Fix: I2C without internal pull-up driving its lines high
+
 ## `0.6.6` Encryption
 
 - `BLD_Cipher` decrypts update image from `make dist CIPHER=`

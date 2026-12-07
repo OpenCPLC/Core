@@ -9,6 +9,8 @@
   #include <stm32g0xx.h>
 #elif defined(STM32WB)
   #include <stm32wbxx.h>
+#elif defined(STM32G4)
+  #include <stm32g4xx.h>
 #endif
 #include "main.h"
 
@@ -33,7 +35,7 @@ typedef enum {
 
 /**
  * @brief Clock and start the generator.
- * @param[in] source Kernel clock route
+ * @param[in] source Kernel clock route, ignored on STM32G4, whose generator takes `HSI48`
  * @param[in] div Divider, ignored where the family has none
  */
 void RNG_Init(RNG_Source_t source, RNG_Divider_t div);

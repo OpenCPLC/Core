@@ -56,12 +56,12 @@ extern DOUT_t TO1;
 extern DOUT_t TO2;
 extern DOUT_t TO3;
 extern DOUT_t TO4;
-void TO_Frequency(float frequency);
+void TO_SetFrequency(float frequency);
 
 // Triac outputs (XO), one PWM timer
 extern DOUT_t XO1;
 extern DOUT_t XO2;
-void XO_Frequency(float frequency);
+void XO_SetFrequency(float frequency);
 
 // Digital inputs (DI)
 extern DIN_t DI1;

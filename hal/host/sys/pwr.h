@@ -6,19 +6,20 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "xdef.h"
+#include "device.h"
 
 //------------------------------------------------------------------------------- RCC: Clock Enable
 
 // No clock tree off-target, every enable is accepted
 
-static inline void RCC_EnableTIM(void *tim) { unused(tim); }
-static inline void RCC_EnableGPIO(void *gpio) { unused(gpio); }
-static inline void RCC_EnableUART(void *uart) { unused(uart); }
-static inline void RCC_DisableUART(void *uart) { unused(uart); }
-static inline void RCC_EnableI2C(void *i2c) { unused(i2c); }
-static inline void RCC_DisableI2C(void *i2c) { unused(i2c); }
-static inline void RCC_EnableSPI(void *spi) { unused(spi); }
-static inline void RCC_EnableDMA(void *dma) { unused(dma); }
+static inline void RCC_EnableTIM(TIM_TypeDef *tim) { unused(tim); }
+static inline void RCC_EnableGPIO(GPIO_TypeDef *gpio) { unused(gpio); }
+static inline void RCC_EnableUART(USART_TypeDef *uart) { unused(uart); }
+static inline void RCC_DisableUART(USART_TypeDef *uart) { unused(uart); }
+static inline void RCC_EnableI2C(I2C_TypeDef *i2c) { unused(i2c); }
+static inline void RCC_DisableI2C(I2C_TypeDef *i2c) { unused(i2c); }
+static inline void RCC_EnableSPI(SPI_TypeDef *spi) { unused(spi); }
+static inline void RCC_EnableDMA(DMA_TypeDef *dma) { unused(dma); }
 static inline void RCC_EnableUSB(void) {}
 static inline void RCC_EnableCRC(void) {}
 static inline void RCC_EnableRNG(void) {}

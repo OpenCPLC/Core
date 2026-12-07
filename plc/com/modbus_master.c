@@ -33,7 +33,7 @@ static MODBUS_Error_t send_read(UART_t *uart, uint8_t addr, MODBUS_Fnc_t fnc,
   wait_ms = 2 * UART_CalcTime_ms(uart, tx_length) + 10;
   if(timeout(wait_ms, WAIT_&UART_SendCompleted, uart)) return MODBUS_Error_Sending;
   wait_ms = 2 * UART_CalcTime_ms(uart, rx_length) + 10 + timeout_ms;
-  if(timeout(wait_ms, WAIT_&UART_Size, uart)) return MODBUS_Error_Timeout;
+  if(timeout(wait_ms, WAIT_&UART_ReceiveCompleted, uart)) return MODBUS_Error_Timeout;
   uint16_t size = UART_Size(uart);
   if(size != rx_length) {
     UART_Clear(uart);
@@ -137,7 +137,7 @@ MODBUS_Error_t MODBUS_PresetBit(UART_t *uart, uint8_t addr, uint16_t index,
 #define MODBUS_WRITEBITS_RXLEN 8
 
 static MODBUS_Error_t _MODBUS_WriteBits(UART_t *uart, uint8_t *buffer, uint8_t addr,
-  uint16_t count, uint16_t start, bool *memory, uint32_t timeout_ms)
+  uint16_t start, uint16_t count, bool *memory, uint32_t timeout_ms)
 {
   if(UART_IsBusy(uart)) return MODBUS_Error_Uart;
   uint16_t databyte_count = (count + 7) / 8;
@@ -173,13 +173,13 @@ static MODBUS_Error_t _MODBUS_WriteBits(UART_t *uart, uint8_t *buffer, uint8_t a
   return MODBUS_Ok;
 }
 
-MODBUS_Error_t MODBUS_WriteBits(UART_t *uart, uint8_t addr, uint16_t count,
-  uint16_t start, bool *memory, uint32_t timeout_ms)
+MODBUS_Error_t MODBUS_WriteBits(UART_t *uart, uint8_t addr, uint16_t start,
+  uint16_t count, bool *memory, uint32_t timeout_ms)
 {
   if(!count_fits(memory, count, MODBUS_WRITE_BITS_MAX)) return MODBUS_Error_Count;
   uint8_t *buffer = heap_alloc(MODBUS_FRAME_SIZE);
   MODBUS_Error_t error =
-    _MODBUS_WriteBits(uart, buffer, addr, count, start, memory, timeout_ms);
+    _MODBUS_WriteBits(uart, buffer, addr, start, count, memory, timeout_ms);
   heap_free(buffer);
   return error;
 }

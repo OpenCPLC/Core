@@ -29,7 +29,7 @@ roles:
   load: ["*_Load", "*_Copy", "*_Read", "*_ReadReg", "*_WriteRead", "*_Peek", "*_OnlyRead", "*_Transfer", "*_StructGet"]
 
 # Code taken from others: rules of files, cppcheck and the analyzer skip it
-vendor: [lib/ext/*, hal/arm/*, hal/stm32g0/inc/*, hal/stm32wb/inc/*, hal/svd/*]
+vendor: [lib/ext/*, hal/arm/*, hal/stm32g0/inc/*, hal/stm32g4/inc/*, hal/stm32wb/inc/*, hal/svd/*]
 
 # Exceptions by rule: a place, then why the finding there is right.
 # A place is a path from this folder, a pattern as in `.gitignore`, and `:function` narrows it.

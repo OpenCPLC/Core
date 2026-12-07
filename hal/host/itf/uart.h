@@ -97,6 +97,11 @@ typedef void (*UART_HostLine_t)(void *ctx, const uint8_t *data, uint16_t len);
  * @param[in] tim Timeout timer for a port without the hardware receiver timeout
  * @param[in] buff Receive ring
  * @param[in] prefix Address byte sent ahead of every transfer, `0` = none
+ * @param[in] wakeup A received byte wakes the core out of Stop, the port running from a clock
+ *   kept through Stop; a port without a wakeup line reads it back `false`
+ * @param[in] Callback Called from the interrupt after every event of the port:
+ *   a byte in, a frame closed, a transfer done; `NULL` = none
+ * @param[in] callback_arg Argument of `Callback`
  * Internal:
  * @param _tx_busy Transfer in progress
  * @param _init Initialization completed flag
@@ -119,6 +124,9 @@ typedef struct {
   TIM_t *tim;
   BUFF_t *buff;
   uint8_t prefix;
+  bool wakeup;
+  void (*Callback)(void *);
+  void *callback_arg;
   // internal
   volatile bool _tx_busy;
   bool _init;
@@ -145,6 +153,7 @@ bool UART_IsFree(UART_t *uart);
 status_t UART_Send(UART_t *uart, const uint8_t *data, uint16_t len);
 status_t UART_SendPolled(UART_t *uart, const uint8_t *data, uint16_t len);
 
+bool UART_ReceiveCompleted(UART_t *uart);
 uint16_t UART_Size(UART_t *uart);
 uint16_t UART_MessageCount(UART_t *uart);
 uint16_t UART_Read(UART_t *uart, uint8_t *data);
