@@ -33,6 +33,8 @@ uint16_t TIM_Event(TIM_t *tim)
   return count;
 }
 
+bool TIM_Updated(TIM_t *tim) { return TIM_Event(tim) != 0; }
+
 static void irq_handler(TIM_t *tim)
 {
   if(tim->reg->SR & TIM_SR_UIF) {
@@ -67,14 +69,14 @@ void TIM_MasterMode(TIM_t *tim, TIM_MasterMode_t mode)
 
 //------------------------------------------------------------------------------------------- Delay
 
-void DELAY_Init(TIM_t *tim, TIM_BaseTime_t base_time)
+void TIM_DelayInit(TIM_t *tim, TIM_BaseTime_t base_time)
 {
   tim->_base_time = base_time;
   TIM_SetPrescaler(tim, SystemCoreClock / base_time);
   TIM_Init(tim);
 }
 
-void DELAY_Wait(TIM_t *tim, uint32_t value)
+void TIM_DelayWait(TIM_t *tim, uint32_t value)
 {
   // `TIM_Init` leaves `ARPE` set, so `ARR` stays buffered until the next update event.
   // Stopping and rewinding gives the wait a full period

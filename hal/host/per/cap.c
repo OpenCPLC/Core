@@ -9,4 +9,9 @@
 
 void CAP_Init(CAP_t *cap) { unused(cap); }
 
-bool CAP_Level(CAP_t *cap) { unused(cap); return false; }
+bool CAP_Level(const CAP_t *cap, TIM_Channel_t channel)
+{
+  unused(cap);
+  unused(channel);
+  return false;
+}

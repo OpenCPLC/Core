@@ -131,17 +131,18 @@ typedef struct {
 #define HD44780_New(name, bus, cols, lines) \
   HD44780_t name = { .i2c = (bus), .address = 0x27, .columns = (cols), .rows = (lines) }
 
-bool HD44780_Write(HD44780_t *hd, uint8_t value);
-bool HD44780_Command(HD44780_t *hd, uint8_t cmd);
-bool HD44780_Loc(HD44780_t *hd, uint8_t x, uint8_t y);
-bool HD44780_Char(HD44780_t *hd, char value, uint8_t x, uint8_t y);
-bool HD44780_Str(HD44780_t *hd, const char *str, uint8_t x, uint8_t y);
-bool HD44780_CreateChar(HD44780_t *hd, uint8_t loc, uint8_t *charmap);
-bool HD44780_Clear(HD44780_t *hd);
-bool HD44780_Home(HD44780_t *hd);
-bool HD44780_Exec(HD44780_t *hd, HD44780_Exec_t exec);
-bool HD44780_Init(HD44780_t *hd);
-bool HD44780_ExtraChars(HD44780_t *hd);
+// Every transfer returns `ERR` when the expander leaves it unacknowledged
+status_t HD44780_Data(HD44780_t *hd, uint8_t value);
+status_t HD44780_Instruction(HD44780_t *hd, uint8_t cmd);
+status_t HD44780_Cursor(HD44780_t *hd, uint8_t x, uint8_t y);
+status_t HD44780_PutChar(HD44780_t *hd, char value, uint8_t x, uint8_t y);
+status_t HD44780_Print(HD44780_t *hd, const char *str, uint8_t x, uint8_t y);
+status_t HD44780_DefineChar(HD44780_t *hd, uint8_t loc, uint8_t *charmap);
+status_t HD44780_ClearDisplay(HD44780_t *hd);
+status_t HD44780_ReturnHome(HD44780_t *hd);
+status_t HD44780_Execute(HD44780_t *hd, HD44780_Exec_t exec);
+status_t HD44780_Init(HD44780_t *hd);
+status_t HD44780_DefineExtraChars(HD44780_t *hd);
 
 //-------------------------------------------------------------------------------------------------
 #endif

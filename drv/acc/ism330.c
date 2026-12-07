@@ -114,7 +114,7 @@ static const uint8_t *record_of(const ISM330_t *ism, uint16_t *size)
 // The pacers of a capture, the timer period and the data-ready pin, `false` on a timeout
 static bool wait_sample(ISM330_t *ism)
 {
-  if(ism->tim && timeout(100, WAIT_&TIM_Event, ism->tim)) return false;
+  if(ism->tim && timeout(100, WAIT_&TIM_Updated, ism->tim)) return false;
   if(ism->int1 && timeout(100, WAIT_&GPIO_In, ism->int1)) return false;
   return true;
 }
@@ -132,7 +132,7 @@ void ISM330_Init(ISM330_t *ism)
     GPIO_Init(ism->int1);
   }
   if(ism->tim) {
-    // Stopped until a capture, counting update events for `TIM_Event`
+    // Stopped until a capture, counting update events for `TIM_Updated`
     ism->tim->enable = false;
     ism->tim->enable_interrupt = true;
     TIM_Init(ism->tim);

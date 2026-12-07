@@ -30,19 +30,21 @@ uint16_t TIM_Event(TIM_t *tim)
   return 0;
 }
 
+bool TIM_Updated(TIM_t *tim) { return TIM_Event(tim) != 0; }
+
 void TIM_MasterMode(TIM_t *tim, TIM_MasterMode_t mode)
 {
   unused(tim);
   unused(mode);
 }
 
-void DELAY_Init(TIM_t *tim, TIM_BaseTime_t base_time)
+void TIM_DelayInit(TIM_t *tim, TIM_BaseTime_t base_time)
 {
   unused(tim);
   unused(base_time);
 }
 
-void DELAY_Wait(TIM_t *tim, uint32_t value)
+void TIM_DelayWait(TIM_t *tim, uint32_t value)
 {
   unused(tim);
   unused(value);

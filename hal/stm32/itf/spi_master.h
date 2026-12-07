@@ -117,14 +117,8 @@ void SPI_Master_OnlyRead(SPI_Master_t *spi, uint8_t *rx_data, uint16_t len);
 //---------------------------------------------------------------------------------------- Software
 #if(SPI_SOFTWARE_ENABLE)
 
-#ifndef SPI_SOFTWARE_LSB
-  #define SPI_SOFTWARE_LSB 0
-#endif
-#ifndef SPI_SOFTWARE_CPOL
-  #define SPI_SOFTWARE_CPOL 0
-#endif
-#ifndef SPI_SOFTWARE_CPHA
-  #define SPI_SOFTWARE_CPHA 1
+#if defined(SPI_SOFTWARE_LSB) || defined(SPI_SOFTWARE_CPOL) || defined(SPI_SOFTWARE_CPHA)
+  #error "Software SPI takes its mode from fields `lsb`, `cpol` and `cpha` of `SPI_Software_t`"
 #endif
 
 /**
@@ -134,6 +128,9 @@ void SPI_Master_OnlyRead(SPI_Master_t *spi, uint8_t *rx_data, uint16_t len);
  * @param[in] miso Input
  * @param[in] mosi Output
  * @param[in] delay Wait after chip select [NOP cycles]
+ * @param[in] lsb LSB-first mode, `false` = MSB first
+ * @param[in] cpol Clock polarity
+ * @param[in] cpha Clock phase
  */
 typedef struct {
   GPIO_t *cs;
@@ -141,6 +138,9 @@ typedef struct {
   GPIO_t *miso;
   GPIO_t *mosi;
   uint32_t delay;
+  bool lsb;
+  bool cpol;
+  bool cpha;
 } SPI_Software_t;
 
 /**

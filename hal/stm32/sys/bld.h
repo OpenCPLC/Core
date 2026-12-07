@@ -30,6 +30,11 @@
   #define BOOT_CHIP 0
 #endif
 
+#ifndef BOOT_HEADER
+  // Offset of the image header, past the vector table of the chip. Forge sets it per chip.
+  #define BOOT_HEADER 0x200u
+#endif
+
 // The three settings an image header carries take `0` to `65535`, 16 bits each
 
 #ifndef BOOT_BOARD_VARIANT
@@ -80,7 +85,7 @@
 #define BLD_MAGIC 0x4E45504Fu         // "OPEN", opens every image header
 #define BLD_REPORT_MAGIC 0x54525052u  // "RPRT", opens the report a bootloader leaves in RAM
 #define BLD_MAILBOX_KIND 0x424Du      // "MB", the PDB kind of the mailbox page
-#define BLD_HEADER_OFFSET 0x200u      // header position in an image, past every vector table
+#define BLD_HEADER_OFFSET ((uint32_t)BOOT_HEADER)
 #define BLD_TRAILER_SIZE 72u          // erased bytes behind an image: CRC32, then the signature
 #define BLD_SIGNATURE_OFFSET 8u       // signature in the trailer, a doubleword past the CRC32
 #define BLD_SIGNATURE_SIZE 64u        // signature of Ed25519

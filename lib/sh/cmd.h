@@ -201,11 +201,11 @@ bool CMD_Step(STREAM_t *stream);
 //---------------------------------------------------------------------------------------- Triggers
 
 // Code set by the `trig` command, taken once; `1` when no code was given
-uint16_t TRIG_Event(void);
+uint16_t CMD_TrigEvent(void);
 
 // Wait for any trigger or for `code`, yielding to the scheduler
-uint16_t TRIG_Wait(void);
-void TRIG_WaitFor(uint16_t code);
+uint16_t CMD_TrigWait(void);
+void CMD_TrigWaitFor(uint16_t code);
 
 //-------------------------------------------------------------------------------------------------
 #endif

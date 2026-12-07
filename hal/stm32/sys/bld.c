@@ -131,16 +131,16 @@ static status_t stage(const uint8_t *data, uint32_t len)
 static uint16_t chip_id(void)
 {
   #if defined(STM32G0)
-  // `DBG` sits behind the `DBGEN` clock gate, off after reset
-  bool gated = !(RCC->APBENR1 & RCC_APBENR1_DBGEN);
-  RCC->APBENR1 |= RCC_APBENR1_DBGEN;
-  uint32_t id = DBG->IDCODE & DBG_IDCODE_DEV_ID;
-  if(gated) RCC->APBENR1 &= ~RCC_APBENR1_DBGEN;
-  return (uint16_t)id;
-  #elif defined(STM32WB)
-  return (uint16_t)(DBGMCU->IDCODE & DBGMCU_IDCODE_DEV_ID);
+    // `DBG` sits behind the `DBGEN` clock gate, off after reset
+    bool gated = !(RCC->APBENR1 & RCC_APBENR1_DBGEN);
+    RCC->APBENR1 |= RCC_APBENR1_DBGEN;
+    uint32_t id = DBG->IDCODE & DBG_IDCODE_DEV_ID;
+    if(gated) RCC->APBENR1 &= ~RCC_APBENR1_DBGEN;
+    return (uint16_t)id;
+  #elif defined(STM32WB) || defined(STM32G4)
+    return (uint16_t)(DBGMCU->IDCODE & DBGMCU_IDCODE_DEV_ID);
   #else
-  return BOOT_CHIP;
+    return BOOT_CHIP;
   #endif
 }
 
@@ -234,9 +234,9 @@ static bool key_named(const BLD_Header_t *header, const floors_t *floors, uint8_
 {
   if(header->key >= BLD_KEY_COUNT || header->key < floors->key) return false;
   #if defined(BOOT_DEV_KEY)
-  const char *hex = BOOT_DEV_KEY;
+    const char *hex = BOOT_DEV_KEY;
   #else
-  const char *hex = KEYS + header->key * 2u * BLD_KEY_SIZE;
+    const char *hex = KEYS + header->key * 2u * BLD_KEY_SIZE;
   #endif
   for(uint32_t i = 0; i < BLD_KEY_SIZE; i++, hex += 2) {
     int16_t byte = hex_byte(hex);
@@ -324,7 +324,7 @@ static bool mailbox_newest(BLD_Entry_t *entry)
 {
   if(PDB_Init(&mailbox)) return false;
   PDB_Iter_t iter;
-  PDB_Query_t query = { .dir = PDB_Desc };
+  PDB_Query_t query = { .dir = PDB_Dir_Desc };
   PDB_IterInit(&mailbox, &iter, &query);
   return !PDB_IterNext(&iter, entry);
 }
@@ -473,11 +473,11 @@ void BLD_Status(BLD_Status_t *status)
   status->boot = BOOT_SLOT_PAGES > 0;
   status->active = boot.active;
   #if defined(STM32)
-  status->image_size = BootHeader.size;
-  status->image_crc = FLASH_Read(BootHeader.origin + BootHeader.size);
-  // `RDP` byte: `0xAA` open, `0xCC` locked for good, any other value the debugger shut out
-  uint32_t rdp = FLASH->OPTR & FLASH_OPTR_RDP;
-  status->rdp = rdp == 0xAAu ? 0 : (rdp == 0xCCu ? 2 : 1);
+    status->image_size = BootHeader.size;
+    status->image_crc = FLASH_Read(BootHeader.origin + BootHeader.size);
+    // `RDP` byte: `0xAA` open, `0xCC` locked for good, any other value the debugger shut out
+    uint32_t rdp = FLASH->OPTR & FLASH_OPTR_RDP;
+    status->rdp = rdp == 0xAAu ? 0 : (rdp == 0xCCu ? 2 : 1);
   #endif
   // The rest is what a bootloader leaves: without one its pages hold the application
   if(!status->boot) return;
@@ -527,13 +527,14 @@ static BLD_Result_t image_verdict(uint16_t page, uint16_t pages, const uint32_t 
   BLD_Result_t result = image_check(page, pages, named, header, crc);
   if(result) return result;
   #if defined(BOOT_KEYS)
-  uint8_t key[BLD_KEY_SIZE];
-  if(!key_named(header, floors, key) || !signed_by(FLASH_GetAddress(page, 0), header->size, key)) {
-    return BLD_Result_Signature;
-  }
-  if(header->epoch < floors->epoch) return BLD_Result_Epoch;
+    uint8_t key[BLD_KEY_SIZE];
+    if(!key_named(header, floors, key)
+      || !signed_by(FLASH_GetAddress(page, 0), header->size, key)) {
+      return BLD_Result_Signature;
+    }
+    if(header->epoch < floors->epoch) return BLD_Result_Epoch;
   #else
-  unused(floors);
+    unused(floors);
   #endif
   return BLD_Result_None;
 }
@@ -544,17 +545,17 @@ static BLD_Result_t image_verdict(uint16_t page, uint16_t pages, const uint32_t 
 static floors_t floors_get(void)
 {
   #if defined(BOOT_KEYS) && BOOT_OTP_WORDS
-  return floors_read();
+    return floors_read();
   #else
-  floors_t floors = { 0, 0 };
-  #if defined(BOOT_KEYS)
-  BLD_Header_t header;
-  uint32_t crc;
-  if(!image_check(BLD_APP_PAGE, slot_pages(), NULL, &header, &crc)) {
-    floors = (floors_t){ header.epoch, header.key };
-  }
-  #endif
-  return floors;
+    floors_t floors = { 0, 0 };
+    #if defined(BOOT_KEYS)
+      BLD_Header_t header;
+      uint32_t crc;
+      if(!image_check(BLD_APP_PAGE, slot_pages(), NULL, &header, &crc)) {
+        floors = (floors_t){ header.epoch, header.key };
+      }
+    #endif
+    return floors;
   #endif
 }
 
@@ -565,23 +566,23 @@ static floors_t floors_get(void)
 static void floors_raise(floors_t *floors, const BLD_Header_t *header)
 {
   #if defined(BOOT_KEYS) && BOOT_OTP_WORDS
-  if(header->epoch <= floors->epoch && header->key <= floors->key) return;
-  otp_word_t word = { maxv(header->epoch, floors->epoch), maxv(header->key, floors->key), 0 };
-  word.crc = otp_crc(&word);
-  uint32_t pair[2];
-  memcpy(pair, &word, sizeof(pair));
-  for(uint32_t i = 0; i < BOOT_OTP_WORDS; i++) {
-    otp_word_t blank;
-    if(!otp_read(i, &blank) || !erased((const uint8_t *)&blank, sizeof(blank))) continue;
-    if(FLASH_Write(otp_addr(i), pair[0], pair[1])) continue;
-    *floors = (floors_t){ word.epoch, word.key };
-    return;
-  }
+    if(header->epoch <= floors->epoch && header->key <= floors->key) return;
+    otp_word_t word = { maxv(header->epoch, floors->epoch), maxv(header->key, floors->key), 0 };
+    word.crc = otp_crc(&word);
+    uint32_t pair[2];
+    memcpy(pair, &word, sizeof(pair));
+    for(uint32_t i = 0; i < BOOT_OTP_WORDS; i++) {
+      otp_word_t blank;
+      if(!otp_read(i, &blank) || !erased((const uint8_t *)&blank, sizeof(blank))) continue;
+      if(FLASH_Write(otp_addr(i), pair[0], pair[1])) continue;
+      *floors = (floors_t){ word.epoch, word.key };
+      return;
+    }
   #elif defined(BOOT_KEYS)
-  *floors = (floors_t){ header->epoch, header->key };
+    *floors = (floors_t){ header->epoch, header->key };
   #else
-  unused(floors);
-  unused(header);
+    unused(floors);
+    unused(header);
   #endif
 }
 
@@ -612,7 +613,7 @@ static BLD_Result_t request_run(const BLD_Entry_t *request, floors_t *floors)
 uint32_t BLD_Install(void)
 {
   #if defined(BOOT_KEYS) && defined(STM32)
-  RCC_BootClock(); // a signature takes seconds at the reset clock
+    RCC_BootClock(); // a signature takes seconds at the reset clock
   #endif
   floors_t floors = floors_get();
   BLD_Result_t result = BLD_Result_None;
@@ -629,7 +630,7 @@ uint32_t BLD_Install(void)
   if(runs) floors_raise(&floors, &header);
   _bld_report = (BLD_Report_t){ BLD_REPORT_MAGIC, result, floors.epoch, floors.key, 0 };
   #if defined(BOOT_KEYS) && defined(STM32)
-  RCC_ResetClock(); // the image starts as after a reset, whichever bootloader it runs under
+    RCC_ResetClock(); // the image starts as after a reset, whichever bootloader it runs under
   #endif
   return runs ? FLASH_GetAddress(BLD_APP_PAGE, 0) : 0;
 }

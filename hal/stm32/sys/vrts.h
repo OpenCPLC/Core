@@ -10,6 +10,8 @@
   #include <stm32g0xx.h>
 #elif defined(STM32WB)
   #include <stm32wbxx.h>
+#elif defined(STM32G4)
+  #include <stm32g4xx.h>
 #endif
 #include "xdef.h"
 #include "main.h"
@@ -26,19 +28,30 @@
   #define VRTS_SWITCHING 1
 #endif
 
-#ifndef VRTS_THREAD_TIMEOUT_MS
+#ifdef VRTS_THREAD_TIMEOUT_MS
+  #error "The longest hold of the core by one thread is `VRTS_THREAD_TIMEOUT_ms`"
+#endif
+
+#ifndef VRTS_THREAD_TIMEOUT_ms
   // Longest hold of the core by one thread before `vrts_panic` [ms], `0` = off
-  #define VRTS_THREAD_TIMEOUT_MS 2000
+  #define VRTS_THREAD_TIMEOUT_ms 2000
+#endif
+
+#ifndef VRTS_TICKLESS
+  // Idle without the system tick, timed by `PWR_Idle` up to the nearest wait.
+  // A `timeout` condition no interrupt sets, such as a pin, is then seen only at its deadline.
+  #define VRTS_TICKLESS 0
 #endif
 
 //------------------------------------------------------------------------------------------ Macros
 
-// Cast a `bool (*)(MODULE_t *)` query to the `timeout` callback signature
-#define WAIT_ (bool (*)(void *))(void (*)(void))
+// Cast a `bool (*)(MODULE_t *)` query to the `timeout` callback signature.
+// A query returning anything but `bool` draws `-Wcast-function-type`.
+#define WAIT_ (bool (*)(void *))
 // Convert seconds or minutes to milliseconds
 #define seconds(s) (1000 * (s))
 #define minutes(m) (60000 * (m))
-// Yield until `flag` is `true`
+// Yield until `flag` is `true`, the thread taking the core on every round to read it
 #define wait_for(flag) while(!(flag)) let()
 
 // Declare an 8-byte aligned stack of `size` words
@@ -56,12 +69,22 @@
 
 /**
  * @brief One thread of the scheduler.
- * @param stack Saved stack pointer, top of the context frame
+ *   A thread inside `delay`, `delay_until` or `timeout` waits for a tick or a condition,
+ *   which `let` of the others checks without switching to it.
+ * @param stack Saved stack pointer, top of the context frame, first for `PendSV_Handler`
  * @param handler Thread entry
+ * @param limit Bottom word of the stack, holding a canary `let` checks
+ * @param wake Tick the thread waits for, `0` = ready
+ * @param Free Condition that ends the wait before `wake`, `NULL` = none
+ * @param subject Argument of `Free`
  */
 typedef struct {
   volatile uint32_t stack;
   void (*handler)(void);
+  uint32_t *limit;
+  uint64_t wake;
+  bool (*Free)(void *);
+  void *subject;
 } VRTS_Task_t;
 
 //----------------------------------------------------------------------------------------- Globals
@@ -108,6 +131,8 @@ void sleep(uint32_t ms);
  * @brief Yield until the condition holds or `ms` pass.
  * @note The condition is read once more past the deadline,
  * so one met while another thread held the processor is no timeout.
+ * `let` of other threads reads it too, and its first `true` ends the wait;
+ * with all threads waiting, one no interrupt sets, such as a pin, shows at the next tick.
  * @param[in] ms Timeout [ms]
  * @param[in] Free Callback returning `true` when the condition is met
  * @param[in] subject Pointer passed to `Free`
@@ -130,7 +155,8 @@ void sleep_until(uint64_t *tick);
  */
 bool vrts_thread(void (*handler)(void), uint32_t *stack, uint16_t size);
 
-// Hand the core to the next thread
+// Hand the core to the next thread ready in turn, the caller itself when no other is;
+// with none ready the core sleeps until an interrupt, the system tick among them.
 void let(void);
 
 // Start the system tick, call before `vrts_init`
@@ -142,6 +168,10 @@ void vrts_init(void);
 // Stop and resume thread switching, resume reports `false` before `vrts_init`
 void vrts_lock(void);
 bool vrts_unlock(void);
+
+// Whether the idle of `VRTS_TICKLESS` may take Stop 1, asked with interrupts masked;
+// weak, `false` by default. Timers, DMA and the ADC stop with the clock.
+bool vrts_idle_stop(void);
 
 // Index of the running thread, `0` with switching off
 uint8_t vrts_active_thread(void);

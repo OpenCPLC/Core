@@ -84,7 +84,7 @@ float DOUT_GetFrequency(const DOUT_t *dout);
  * @param[in] frequency Target frequency [Hz]
  * @return Frequency applied [Hz], `0` for a relay
  */
-float DOUT_Frequency(DOUT_t *dout, float frequency);
+float DOUT_SetFrequency(DOUT_t *dout, float frequency);
 
 /**
  * @brief Duty of the PWM channel behind the output.
@@ -99,7 +99,7 @@ float DOUT_GetDuty(const DOUT_t *dout);
  * @param[in] duty Duty [%], `0..100`
  * @return Duty applied [%], `NaN` for a relay
  */
-float DOUT_Duty(DOUT_t *dout, float duty);
+float DOUT_SetDuty(DOUT_t *dout, float duty);
 
 // Level requested of the output, applied by `DOUT_Loop`; `Preset` picks `Set` or `Rst`
 void DOUT_Set(DOUT_t *dout);

@@ -185,7 +185,7 @@ float PWM_GetFrequency(const PWM_t *pwm)
     (float)pwm_period_ticks(pwm->auto_reload, pwm->align);
 }
 
-float PWM_Frequency(PWM_t *pwm, float frequency)
+float PWM_SetFrequency(PWM_t *pwm, float frequency)
 {
   if(frequency <= 0.0f) return PWM_GetFrequency(pwm);
   uint32_t reload_prev = pwm->auto_reload;

@@ -32,8 +32,9 @@
 // Clock, system tick and heap in one call
 void sys_init(void);
 
-// System clock from `SYS_CLOCK_FREQ`: HSI at 16, 48 or 64 MHz, HSE at 18.432 or 32 MHz,
-// PLL at 59.904 MHz (18.432 MHz × 13 / 4); any other value fails to compile
+// System clock from `SYS_CLOCK_FREQ`: HSI at 16, 48 or 64MHz, HSE at 18.432 or 32MHz,
+// PLL at 59.904MHz (18.432MHz × 13 / 4), on STM32G4 also PLL at 170MHz from HSI16;
+// any other value fails to compile.
 void clock_init(void);
 
 // Thread checking a canary word every 500 ms, `panic` on corruption

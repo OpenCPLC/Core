@@ -53,7 +53,7 @@ typedef struct {
   uint16_t _offset;
 } MBB_t;
 
-#define _MBB_Init2(storage, id, capacity) \
+#define _MBB_New2(storage, id, capacity) \
   static uint8_t id##_buffer[capacity]; \
   storage MBB_t id = { \
     .name = #id, \
@@ -61,7 +61,7 @@ typedef struct {
     .limit = (capacity), \
   }
 
-#define _MBB_Init3(storage, id, capacity, page) \
+#define _MBB_New3(storage, id, capacity, page) \
   static uint8_t id##_buffer[capacity]; \
   storage MBB_t id = { \
     .name = #id, \
@@ -70,7 +70,7 @@ typedef struct {
     .flash_page = (page), \
   }
 
-#define _MBB_Init4(storage, id, capacity, record_size, printer) \
+#define _MBB_New4(storage, id, capacity, record_size, printer) \
   static uint8_t id##_buffer[capacity]; \
   storage MBB_t id = { \
     .name = #id, \
@@ -80,7 +80,7 @@ typedef struct {
     .StructPrint = (printer), \
   }
 
-#define _MBB_Init5(storage, id, capacity, page, record_size, printer) \
+#define _MBB_New5(storage, id, capacity, page, record_size, printer) \
   static uint8_t id##_buffer[capacity]; \
   storage MBB_t id = { \
     .name = #id, \
@@ -97,12 +97,12 @@ typedef struct {
  * @param size Capacity [B]
  * @param ... `flash_page`, or `struct_size, StructPrint`, or all three in that order
  */
-#define MBB_Init(...) \
-  _args5(__VA_ARGS__, _MBB_Init5, _MBB_Init4, _MBB_Init3, _MBB_Init2)(, __VA_ARGS__)
+#define MBB_New(...) \
+  _args5(__VA_ARGS__, _MBB_New5, _MBB_New4, _MBB_New3, _MBB_New2)(, __VA_ARGS__)
 
-// `MBB_Init` with the `MBB_t` private to the translation unit, as its buffer always is
-#define MBB_InitStatic(...) \
-  _args5(__VA_ARGS__, _MBB_Init5, _MBB_Init4, _MBB_Init3, _MBB_Init2)(static, __VA_ARGS__)
+// `MBB_New` with the `MBB_t` private to the translation unit, as its buffer always is
+#define MBB_NewStatic(...) \
+  _args5(__VA_ARGS__, _MBB_New5, _MBB_New4, _MBB_New3, _MBB_New2)(static, __VA_ARGS__)
 
 //------------------------------------------------------------------------------------------ Buffer
 

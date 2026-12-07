@@ -213,12 +213,12 @@ static void flash_mirror_loads_back_what_it_saved(void)
   TEST_Check(MBB_FlashLoad(&small) == ERR && !small.size, "record larger than the buffer");
 }
 
-MBB_InitStatic(plain, 16);
-MBB_InitStatic(paged, 16, 2);
-MBB_InitStatic(records, 16, 4, NULL);
-MBB_InitStatic(mirrored, 16, 2, 4, NULL);
+MBB_NewStatic(plain, 16);
+MBB_NewStatic(paged, 16, 2);
+MBB_NewStatic(records, 16, 4, NULL);
+MBB_NewStatic(mirrored, 16, 2, 4, NULL);
 
-// `MBB_InitStatic` declares what `MBB_Init` does, private to this file, at every argument count
+// `MBB_NewStatic` declares what `MBB_New` does, private to this file, at every argument count
 static void declared_buffers_take_every_argument_count(void)
 {
   TEST_Check(plain.limit == 16 && !strcmp(plain.name, "plain"));

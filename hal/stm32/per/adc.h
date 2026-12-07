@@ -23,6 +23,8 @@
   #include "adc_g0.h"
 #elif defined(STM32WB)
   #include "adc_wb.h"
+#elif defined(STM32G4)
+  #include "adc_g4.h"
 #endif
 
 //------------------------------------------------------------------------------------------ Macros

@@ -26,7 +26,7 @@ void SPI_Master_Init(SPI_Master_t *spi)
   RCC_EnableDMA(spi->_tx_dma.reg);
   GPIO_InitAlternate(&SPI_SCK_MAP[spi->sck], false);
   if(spi->miso) {
-    spi->_rx_dma.mux->CCR &= ~0x3Fu;
+    spi->_rx_dma.mux->CCR &= ~DMAMUX_CxCR_DMAREQ_ID;
     SPI_DmaSetRxRequest(spi->reg, &spi->_rx_dma);
     IRQ_EnableDMA(spi->rx_dma, spi->irq_priority, (IRQ_Handler_t)dma_handler, spi);
     GPIO_InitAlternate(&SPI_MISO_MAP[spi->miso], false);
@@ -34,7 +34,7 @@ void SPI_Master_Init(SPI_Master_t *spi)
     spi->_rx_dma.cha->CCR |= DMA_CCR_MINC | DMA_CCR_TCIE;
   }
   if(spi->mosi) {
-    spi->_tx_dma.mux->CCR &= ~0x3Fu;
+    spi->_tx_dma.mux->CCR &= ~DMAMUX_CxCR_DMAREQ_ID;
     SPI_DmaSetTxRequest(spi->reg, &spi->_tx_dma);
     GPIO_InitAlternate(&SPI_MOSI_MAP[spi->mosi], false);
     spi->_tx_dma.cha->CPAR = (uint32_t)&spi->reg->DR;
@@ -142,72 +142,50 @@ void SPI_Software_Init(SPI_Software_t *spi)
   spi->miso->mode = GPIO_Mode_Input;
   spi->mosi->mode = GPIO_Mode_Output;
   GPIO_InitList(spi->cs, spi->sck, spi->miso, spi->mosi, NULL);
-  #if(SPI_SOFTWARE_CPOL)
-  GPIO_Set(spi->sck);
-  #else
-  GPIO_Rst(spi->sck);
-  #endif
+  if(spi->cpol) GPIO_Set(spi->sck);
+  else GPIO_Rst(spi->sck);
   GPIO_Rst(spi->cs);
 }
 
-static void write_bit(GPIO_t *mosi, uint8_t *byte)
+static void write_bit(SPI_Software_t *spi, uint8_t *byte)
 {
-  #if(SPI_SOFTWARE_LSB)
-  if(*byte & 1) GPIO_Set(mosi);
-  else GPIO_Rst(mosi);
-  *byte >>= 1;
-  #else
-  if(*byte & 0x80) GPIO_Set(mosi);
-  else GPIO_Rst(mosi);
-  *byte <<= 1;
-  #endif
+  bool bit = spi->lsb ? *byte & 1 : *byte & 0x80;
+  if(bit) GPIO_Set(spi->mosi);
+  else GPIO_Rst(spi->mosi);
+  *byte = spi->lsb ? *byte >> 1 : (uint8_t)(*byte << 1);
 }
 
-static void read_bit(GPIO_t *miso, uint8_t *byte)
+static void read_bit(SPI_Software_t *spi, uint8_t *byte)
 {
-  #if(SPI_SOFTWARE_LSB)
-  *byte >>= 1;
-  if(GPIO_In(miso)) *byte |= 0x80;
-  #else
-  *byte <<= 1;
-  if(GPIO_In(miso)) *byte |= 1;
-  #endif
+  bool bit = GPIO_In(spi->miso);
+  if(spi->lsb) *byte = (uint8_t)((*byte >> 1) | (bit ? 0x80 : 0));
+  else *byte = (uint8_t)((*byte << 1) | bit);
 }
 
 void SPI_Software_Transfer(SPI_Software_t *spi, uint8_t *rx_data, uint8_t *tx_data,
   uint16_t len)
 {
-  #if(SPI_SOFTWARE_CPOL)
-  GPIO_Set(spi->sck);
-  #else
-  GPIO_Rst(spi->sck);
-  #endif
+  if(spi->cpol) GPIO_Set(spi->sck);
+  else GPIO_Rst(spi->sck);
   GPIO_Set(spi->cs);
   for(uint32_t i = 0; i < spi->delay; i++) __NOP();
   for(uint16_t i = 0; i < len; i++) {
     uint8_t tx_byte = tx_data[i];
     uint8_t rx_byte = 0;
+    // CPHA 0 puts a bit out before the leading edge, which samples it.
+    // CPHA 1 puts it out on the leading edge and samples it on the trailing one.
     for(uint8_t j = 0; j < 8; j++) {
+      if(!spi->cpha) write_bit(spi, &tx_byte);
       GPIO_Tgl(spi->sck);
       __NOP();
-      #if(!SPI_SOFTWARE_CPHA)
-      write_bit(spi->mosi, &tx_byte);
-      read_bit(spi->miso, &rx_byte);
-      #endif
+      if(spi->cpha) write_bit(spi, &tx_byte);
+      else read_bit(spi, &rx_byte);
       GPIO_Tgl(spi->sck);
       __NOP();
-      #if(SPI_SOFTWARE_CPHA)
-      write_bit(spi->mosi, &tx_byte);
-      read_bit(spi->miso, &rx_byte);
-      #endif
+      if(spi->cpha) read_bit(spi, &rx_byte);
     }
     rx_data[i] = rx_byte;
   }
-  #if(SPI_SOFTWARE_CPOL)
-  GPIO_Rst(spi->sck);
-  #else
-  GPIO_Set(spi->sck);
-  #endif
   GPIO_Rst(spi->cs);
 }
 

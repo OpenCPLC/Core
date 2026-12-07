@@ -11,6 +11,9 @@
 #define IWDG_KEY_ACCESS  0x5555u
 #define IWDG_KEY_START   0xCCCCu
 
+// Rounds of the `HSERDY` poll, about 0.2s at HSI16: a crystal starts in a few milliseconds
+#define RCC_HSE_START_LOOPS 0x80000u
+
 //------------------------------------------------------------------------------------------- Remap
 
 void RAMP_PA11_PA12(void)
@@ -21,7 +24,7 @@ void RAMP_PA11_PA12(void)
 
 //------------------------------------------------------------------------------- RCC: Clock Enable
 
-void RCC_EnableTIM(void *tim)
+void RCC_EnableTIM(TIM_TypeDef *tim)
 {
   switch((uint32_t)tim) {
     case (uint32_t)TIM1:  RCC->APBENR2 |= RCC_APBENR2_TIM1EN; break;
@@ -37,7 +40,7 @@ void RCC_EnableTIM(void *tim)
   }
 }
 
-void RCC_EnableGPIO(void *gpio)
+void RCC_EnableGPIO(GPIO_TypeDef *gpio)
 {
   switch((uint32_t)gpio) {
     case (uint32_t)GPIOA: RCC->IOPENR |= RCC_IOPENR_GPIOAEN; break;
@@ -49,7 +52,7 @@ void RCC_EnableGPIO(void *gpio)
   }
 }
 
-void RCC_EnableUART(void *uart)
+void RCC_EnableUART(USART_TypeDef *uart)
 {
   switch((uint32_t)uart) {
     case (uint32_t)USART1:  RCC->APBENR2 |= RCC_APBENR2_USART1EN; break;
@@ -57,11 +60,33 @@ void RCC_EnableUART(void *uart)
     case (uint32_t)USART3:  RCC->APBENR1 |= RCC_APBENR1_USART3EN; break;
     case (uint32_t)USART4:  RCC->APBENR1 |= RCC_APBENR1_USART4EN; break;
     case (uint32_t)LPUART1: RCC->APBENR1 |= RCC_APBENR1_LPUART1EN; break;
+    #ifdef LPUART2
+      case (uint32_t)LPUART2: RCC->APBENR1 |= RCC_APBENR1_LPUART2EN; break;
+    #endif
     default: break;
   }
 }
 
-void RCC_DisableUART(void *uart)
+// `USARTxSEL` at `10`, HSI16; the line of each port from the EXTI table of RM0444
+uint32_t RCC_WakeupUART(USART_TypeDef *uart)
+{
+  uint32_t sel, line;
+  switch((uint32_t)uart) {
+    case (uint32_t)USART1:   sel = RCC_CCIPR_USART1SEL_Pos;  line = EXTI_IMR1_IM25; break;
+    case (uint32_t)USART2:   sel = RCC_CCIPR_USART2SEL_Pos;  line = EXTI_IMR1_IM26; break;
+    #ifdef RCC_CCIPR_USART3SEL
+      case (uint32_t)USART3: sel = RCC_CCIPR_USART3SEL_Pos;  line = EXTI_IMR1_IM24; break;
+    #endif
+    case (uint32_t)LPUART1:  sel = RCC_CCIPR_LPUART1SEL_Pos; line = EXTI_IMR1_IM28; break;
+    default: return 0;
+  }
+  RCC->CCIPR = (RCC->CCIPR & ~(3u << sel)) | (2u << sel);
+  RCC->CR |= RCC_CR_HSIKERON;
+  EXTI->IMR1 |= line;
+  return 16000000;
+}
+
+void RCC_DisableUART(USART_TypeDef *uart)
 {
   switch((uint32_t)uart) {
     case (uint32_t)USART1:  RCC->APBENR2 &= ~RCC_APBENR2_USART1EN; break;
@@ -69,11 +94,14 @@ void RCC_DisableUART(void *uart)
     case (uint32_t)USART3:  RCC->APBENR1 &= ~RCC_APBENR1_USART3EN; break;
     case (uint32_t)USART4:  RCC->APBENR1 &= ~RCC_APBENR1_USART4EN; break;
     case (uint32_t)LPUART1: RCC->APBENR1 &= ~RCC_APBENR1_LPUART1EN; break;
+    #ifdef LPUART2
+      case (uint32_t)LPUART2: RCC->APBENR1 &= ~RCC_APBENR1_LPUART2EN; break;
+    #endif
     default: break;
   }
 }
 
-void RCC_EnableI2C(void *i2c)
+void RCC_EnableI2C(I2C_TypeDef *i2c)
 {
   switch((uint32_t)i2c) {
     case (uint32_t)I2C1: RCC->APBENR1 |= RCC_APBENR1_I2C1EN; break;
@@ -82,7 +110,7 @@ void RCC_EnableI2C(void *i2c)
   }
 }
 
-void RCC_DisableI2C(void *i2c)
+void RCC_DisableI2C(I2C_TypeDef *i2c)
 {
   switch((uint32_t)i2c) {
     case (uint32_t)I2C1: RCC->APBENR1 &= ~RCC_APBENR1_I2C1EN; break;
@@ -91,7 +119,7 @@ void RCC_DisableI2C(void *i2c)
   }
 }
 
-void RCC_EnableSPI(void *spi)
+void RCC_EnableSPI(SPI_TypeDef *spi)
 {
   switch((uint32_t)spi) {
     case (uint32_t)SPI1: RCC->APBENR2 |= RCC_APBENR2_SPI1EN; break;
@@ -100,12 +128,12 @@ void RCC_EnableSPI(void *spi)
   }
 }
 
-void RCC_EnableDMA(void *dma)
+void RCC_EnableDMA(DMA_TypeDef *dma)
 {
   switch((uint32_t)dma) {
     case (uint32_t)DMA1: RCC->AHBENR |= RCC_AHBENR_DMA1EN; break;
     #ifdef DMA2
-    case (uint32_t)DMA2: RCC->AHBENR |= RCC_AHBENR_DMA2EN; break;
+      case (uint32_t)DMA2: RCC->AHBENR |= RCC_AHBENR_DMA2EN; break;
     #endif
     default: break;
   }
@@ -167,36 +195,47 @@ static uint32_t set_hsi(uint8_t div)
 
 uint32_t RCC_SetHSE(uint32_t xtal_Hz)
 {
-  lpr_exit();
+  if(xtal_Hz < 4000000 || xtal_Hz > 48000000) return 0;
   RCC->CR |= RCC_CR_HSEON;
-  while(!(RCC->CR & RCC_CR_HSERDY));
+  uint32_t loops = RCC_HSE_START_LOOPS;
+  while(!(RCC->CR & RCC_CR_HSERDY)) {
+    if(--loops) continue;
+    RCC->CR &= ~RCC_CR_HSEON;
+    return 0;
+  }
+  lpr_exit();
+  bool rise = xtal_Hz > SystemCoreClock;
+  if(rise) set_flash_latency(xtal_Hz);
   RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | RCC_CFGR_SW_0;
   while((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_HSE);
   RCC->CR &= ~RCC_CR_PLLON;
+  if(!rise) set_flash_latency(xtal_Hz);
   SystemCoreClock = xtal_Hz;
   return xtal_Hz;
 }
 
 uint32_t RCC_SetPLL(uint32_t hse_Hz, uint8_t m, uint8_t n, uint8_t r)
 {
-  if(m < 1) m = 1; else if(m > 8) m = 8;
-  if(n < 8) n = 8; else if(n > 86) n = 86;
-  if(r < 2) r = 2; else if(r > 8) r = 8;
-  uint32_t freq_Hz;
+  // Limits of the reference manual and the datasheet: input 2.66MHz to 16MHz,
+  // VCO 96MHz to 344MHz, output 64MHz.
+  if(m < 1 || m > 8 || n < 8 || n > 86 || r < 2 || r > 8) return 0;
+  uint32_t input_Hz = (hse_Hz ? hse_Hz : 16000000) / m;
+  if(input_Hz < 2660000 || input_Hz > 16000000) return 0;
+  uint32_t vco_Hz = input_Hz * n;
+  if(vco_Hz < 96000000 || vco_Hz > 344000000) return 0;
+  uint32_t freq_Hz = vco_Hz / r;
+  if(freq_Hz > 64000000) return 0;
   if(hse_Hz) {
-    freq_Hz = (hse_Hz / m) * n / r;
-    RCC_SetHSE(hse_Hz);
+    if(!RCC_SetHSE(hse_Hz)) return 0;
   }
-  else {
-    freq_Hz = (16000000 / m) * n / r;
-    set_hsi(0);
-  }
+  else set_hsi(0);
   set_flash_latency(freq_Hz);
   RCC->CR &= ~RCC_CR_PLLON;
   while(RCC->CR & RCC_CR_PLLRDY);
-  RCC->PLLCFGR = ((m - 1) << RCC_PLLCFGR_PLLM_Pos)
-    | (n << RCC_PLLCFGR_PLLN_Pos)
-    | (((r / 2) - 1) << RCC_PLLCFGR_PLLR_Pos)
+  // `PLLR` holds the divider less one, `000` is reserved
+  RCC->PLLCFGR = ((uint32_t)(m - 1) << RCC_PLLCFGR_PLLM_Pos)
+    | ((uint32_t)n << RCC_PLLCFGR_PLLN_Pos)
+    | ((uint32_t)(r - 1) << RCC_PLLCFGR_PLLR_Pos)
     | RCC_PLLCFGR_PLLREN
     | (hse_Hz ? RCC_PLLCFGR_PLLSRC_HSE : RCC_PLLCFGR_PLLSRC_HSI);
   RCC->CR |= RCC_CR_PLLON;
@@ -242,16 +281,43 @@ void PWR_Sleep(PWR_SleepMode_t mode)
   // `PWR_SleepMode_Error` names a wakeup cause, not a mode, and sits past the table
   if(mode >= PWR_SleepMode_Error) return;
   if((PWR->SR2 & PWR_SR2_REGLPF) && (mode == PWR_SleepMode_Stop0)) return;
+  ADC_Suspend();
+  // The Stop 1 setup serves every mode, `LPMS` then takes the one asked for
+  uint32_t sw = PWR_StopEnter();
   PWR->CR1 = (PWR->CR1 & ~PWR_CR1_LPMS) | mode_bits[mode];
   if(mode == PWR_SleepMode_StandbySRAM) PWR->CR3 |= PWR_CR3_RRS;
   else PWR->CR3 &= ~PWR_CR3_RRS;
-  ADC_Suspend();
   SCB->SCR |= SCB_SCR_SLEEPDEEP_Msk;
-  PWR->SCR = 0x013Fu; // clear every wakeup flag
   __SEV(); __WFE(); __WFE();
   // `SLEEPDEEP` must not outlive the call: a later `__WFI` would enter Stop
   SCB->SCR &= ~SCB_SCR_SLEEPDEEP_Msk;
+  PWR_StopExit(sw);
   ADC_Resume();
+}
+
+uint32_t PWR_StopEnter(void)
+{
+  RCC->APBENR1 |= RCC_APBENR1_PWREN;
+  PWR->CR1 = (PWR->CR1 & ~PWR_CR1_LPMS) | PWR_CR1_LPMS_0; // mode Stop 1
+  PWR->SCR = 0x013Fu; // clear every wakeup flag
+  // Stop leaves the system clock for HSISYS with the PLL and HSE off
+  return RCC->CFGR & RCC_CFGR_SW;
+}
+
+// PLL and HSE keep their configuration through Stop, so the source only starts again
+void PWR_StopExit(uint32_t sw)
+{
+  bool pll = sw == RCC_CFGR_SW_1;
+  if(sw == RCC_CFGR_SW_0 || (pll && (RCC->PLLCFGR & RCC_PLLCFGR_PLLSRC) == RCC_PLLCFGR_PLLSRC)) {
+    RCC->CR |= RCC_CR_HSEON;
+    while(!(RCC->CR & RCC_CR_HSERDY));
+  }
+  if(pll) {
+    RCC->CR |= RCC_CR_PLLON;
+    while(!(RCC->CR & RCC_CR_PLLRDY));
+  }
+  RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | sw;
+  while((RCC->CFGR & RCC_CFGR_SWS) != (sw << RCC_CFGR_SWS_Pos));
 }
 
 void PWR_SetWakeup(PWR_WakeupPin_t pin, PWR_Edge_t edge)

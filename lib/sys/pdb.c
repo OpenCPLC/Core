@@ -286,8 +286,8 @@ static bool page_near(const PDB_t *pdb, PDB_Dir_t dir, uint16_t *page, uint32_t 
   for(uint16_t p = pdb->page_start; p < pdb->page_start + pdb->page_count; p++) {
     uint32_t n;
     if(page_head(pdb, p, &n) != PDB_Page_Own) continue;
-    bool past = dir == PDB_Asc ? n > from : n < from;
-    bool nearer = !found || (dir == PDB_Asc ? n < *first : n > *first);
+    bool past = dir == PDB_Dir_Asc ? n > from : n < from;
+    bool nearer = !found || (dir == PDB_Dir_Asc ? n < *first : n > *first);
     if(!past || !nearer) continue;
     found = true;
     *page = p;
@@ -301,9 +301,9 @@ static bool page_near(const PDB_t *pdb, PDB_Dir_t dir, uint16_t *page, uint32_t 
 static bool iter_step(PDB_Iter_t *iter)
 {
   PDB_t *pdb = iter->_pdb;
-  if(iter->_query.dir == PDB_Desc) {
+  if(iter->_query.dir == PDB_Dir_Desc) {
     while(!iter->_slot) {
-      if(!page_near(pdb, PDB_Desc, &iter->_page, &iter->_first)) return false;
+      if(!page_near(pdb, PDB_Dir_Desc, &iter->_page, &iter->_first)) return false;
       iter->_slot = slots(pdb);
     }
     iter->_slot--;
@@ -312,7 +312,7 @@ static bool iter_step(PDB_Iter_t *iter)
   iter->_slot++;
   while(iter->_slot >= (iter->_page == pdb->_page ? pdb->_slot : slots(pdb))) {
     if(iter->_page == pdb->_page) return false;
-    if(!page_near(pdb, PDB_Asc, &iter->_page, &iter->_first)) return false;
+    if(!page_near(pdb, PDB_Dir_Asc, &iter->_page, &iter->_first)) return false;
     iter->_slot = 0;
   }
   return true;
@@ -327,7 +327,7 @@ void PDB_IterInit(PDB_t *pdb, PDB_Iter_t *iter, const PDB_Query_t *query)
   iter->_number = 0;
   iter->_skipped = 0;
   iter->_done = !pdb->_init || pdb->_page == PDB_NONE;
-  if(query->dir == PDB_Desc) {
+  if(query->dir == PDB_Dir_Desc) {
     iter->_page = pdb->_page;
     iter->_first = pdb->_first;
     iter->_slot = pdb->_slot;
@@ -335,7 +335,7 @@ void PDB_IterInit(PDB_t *pdb, PDB_Iter_t *iter, const PDB_Query_t *query)
   else {
     iter->_first = 0;
     iter->_slot = PDB_NONE;
-    if(!iter->_done) iter->_done = !page_near(pdb, PDB_Asc, &iter->_page, &iter->_first);
+    if(!iter->_done) iter->_done = !page_near(pdb, PDB_Dir_Asc, &iter->_page, &iter->_first);
   }
 }
 

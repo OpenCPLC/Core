@@ -22,7 +22,7 @@ void AIN_SetVref(AIN_t *vref)
 
 uint32_t AIN_Raw(AIN_t *ain)
 {
-  if(tick_away(&ain->tick)) return ain->_raw;
+  if(tick_away(&ain->_tick)) return ain->_raw;
   // Window mean carried in Q16: the fractional part feeds the EMA, so resolution
   // accumulates over time instead of being cut at every window
   uint32_t mean = mid_mean_u16(ain->data, ain->count, 65536);
@@ -31,13 +31,13 @@ uint32_t AIN_Raw(AIN_t *ain)
     ain->_raw = mean; // first window seeds the filter, no ramp-up from zero
     ain->_init = true;
   }
-  ain->tick = tick_keep(AIN_AVERAGE_TIME_ms); // one filter step per recording window
+  ain->_tick = tick_keep(AIN_AVERAGE_TIME_ms); // one filter step per recording window
   LOG_Debug("Analog input %s raw-value: %d", ain->name, (ain->_raw + 32768) >> 16);
   return ain->_raw;
 }
 
 // Voltage at the ADC pin in microvolts, all-integer: the single place the ratiometric
-// conversion lives. Q8 inputs leave 64-bit headroom for the resistor macros in any unit
+// conversion lives. Q8 inputs leave 64-bit headroom for divider resistors in any unit
 static uint32_t pin_uV(AIN_t *ain)
 {
   uint32_t raw = AIN_Raw(ain) >> 8;
@@ -58,8 +58,9 @@ static uint32_t pin_uV(AIN_t *ain)
 // the full-precision value both the integer and the float conversions start from
 static uint32_t input_uV(AIN_t *ain)
 {
-  return (uint32_t)(((uint64_t)pin_uV(ain) * (AIN_RESISTOR_UP + AIN_RESISTOR_DOWN)
-    + AIN_RESISTOR_DOWN / 2) / AIN_RESISTOR_DOWN);
+  uint32_t down = ain->resistor_down;
+  if(!down) return pin_uV(ain);
+  return (uint32_t)(((uint64_t)pin_uV(ain) * (ain->resistor_up + down) + down / 2) / down);
 }
 
 // Range verdict: `0` in range, `±Inf` out of range.
@@ -130,6 +131,8 @@ float AIN_Current_mA(AIN_t *ain)
 
 float AIN_Normalized(AIN_t *ain)
 {
+  // The share of the supply needs no reference: the supply cancels out of the ratio
+  if(!ain->resistor_down) return (float)AIN_Raw(ain) / ((float)AIN_FULL_SCALE * 65536);
   uint32_t uv = input_uV(ain);
   float error = range_error(ain, uv);
   if(error) return error;
@@ -143,21 +146,6 @@ float AIN_Normalized(AIN_t *ain)
 float AIN_Percent(AIN_t *ain)
 {
   return 100.0f * AIN_Normalized(ain);
-}
-
-float POT_Normalized(AIN_t *ain)
-{
-  return (float)AIN_Raw(ain) / ((float)AIN_FULL_SCALE * 65536);
-}
-
-float POT_Percent(AIN_t *ain)
-{
-  return 100.0f * POT_Normalized(ain);
-}
-
-float POT_Voltage_V(AIN_t *ain)
-{
-  return 3.3f * POT_Normalized(ain);
 }
 
 //-------------------------------------------------------------------------------------------------

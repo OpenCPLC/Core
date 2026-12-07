@@ -39,7 +39,7 @@ static void registers(uint16_t r0, uint16_t r1)
   memset(updated, 0, sizeof(updated));
   regs[0] = r0;
   regs[1] = r1;
-  slave.update_any = false;
+  slave._update_any = false;
 }
 
 // One frame the way a master puts it on the line: the bytes, then their CRC

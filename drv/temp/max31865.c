@@ -36,7 +36,7 @@ void MAX31865_Init(MAX31865_t *rtd)
   }
   rtd->ready->mode = GPIO_Mode_Input;
   GPIO_Init(rtd->ready);
-  if(!rtd->nominal_ohms) rtd->nominal_ohms = RTD_Type_PT100;
+  if(!rtd->nominal_ohms) rtd->nominal_ohms = MAX31865_Type_PT100;
   if(!rtd->reference_ohms) rtd->reference_ohms = 4 * rtd->nominal_ohms;
   rtd->_raw_float = NaN;
 }
@@ -80,17 +80,17 @@ status_t MAX31865_Loop(MAX31865_t *rtd)
 #define MAX31865_Z1 (-MAX31865_A)
 #define MAX31865_Z2 (MAX31865_A * MAX31865_A - (4 * MAX31865_B))
 
-float RTD_Resistance_Ohm(const MAX31865_t *rtd)
+float MAX31865_Resistance_Ohm(const MAX31865_t *rtd)
 {
   if(isNaN(rtd->_raw_float)) return NaN;
   return rtd->_raw_float * rtd->reference_ohms / 32768;
 }
 
 // The quadratic above 0 deg C, a fifth-order polynomial fit below
-float RTD_Temperature_C(const MAX31865_t *rtd)
+float MAX31865_Temperature_C(const MAX31865_t *rtd)
 {
   if(isNaN(rtd->_raw_float)) return NaN;
-  float ohms = RTD_Resistance_Ohm(rtd);
+  float ohms = MAX31865_Resistance_Ohm(rtd);
   float z3 = (4 * MAX31865_B) / rtd->nominal_ohms;
   float z4 = 2 * MAX31865_B;
   float temp = MAX31865_Z2 + (z3 * ohms);

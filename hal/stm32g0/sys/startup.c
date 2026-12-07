@@ -211,11 +211,17 @@ STARTUP_WEAK void TIM3_TIM4_IRQHandler(void)
 {
   TIM3_Cb(TIM3_CbArg);
   #ifdef TIM4
-  TIM4_Cb(TIM4_CbArg);
+    TIM4_Cb(TIM4_CbArg);
   #endif
 }
 
-STARTUP_WEAK void TIM6_DAC_LPTIM1_IRQHandler(void) { TIM6_Cb(TIM6_CbArg); }
+// The compare match of LPTIM1 only wakes `PWR_Idle`, and its request holds until the flag
+// clears, so the shared vector clears it before TIM6 takes its turn.
+STARTUP_WEAK void TIM6_DAC_LPTIM1_IRQHandler(void)
+{
+  if(RCC->APBENR1 & RCC_APBENR1_LPTIM1EN) LPTIM1->ICR = LPTIM_ICR_CMPMCF;
+  TIM6_Cb(TIM6_CbArg);
+}
 STARTUP_WEAK void TIM7_LPTIM2_IRQHandler(void) { TIM7_Cb(TIM7_CbArg); }
 STARTUP_WEAK void TIM14_IRQHandler(void) { TIM14_Cb(TIM14_CbArg); }
 STARTUP_WEAK void TIM15_IRQHandler(void) { TIM15_Cb(TIM15_CbArg); }

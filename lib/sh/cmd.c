@@ -168,7 +168,7 @@ static void cmd_mbb(char **argv, uint16_t argc, STREAM_t *stream)
     }
     case HASH_Info: // mbb info
       CMD_Argc(2);
-      LOG_Bash("MBB %o", CmdMbb, &MBB_Print);
+      LOG_Bash("MBB %o", CmdMbb, &DBG_MBB);
       break;
     case HASH_Clear: // mbb clear
       CMD_Argc(2);
@@ -427,20 +427,20 @@ static void cmd_addr(char **argv, uint16_t argc, STREAM_t *stream)
 
 //-------------------------------------------------------------------------------------------- Trig
 
-uint16_t TRIG_Event(void)
+uint16_t CMD_TrigEvent(void)
 {
   uint16_t trig = cmd.trig;
   cmd.trig = 0;
   return trig;
 }
 
-uint16_t TRIG_Wait(void)
+uint16_t CMD_TrigWait(void)
 {
   while(!cmd.trig) let();
-  return TRIG_Event();
+  return CMD_TrigEvent();
 }
 
-void TRIG_WaitFor(uint16_t code)
+void CMD_TrigWaitFor(uint16_t code)
 {
   while(cmd.trig != code) let();
   cmd.trig = 0;

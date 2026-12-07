@@ -22,5 +22,5 @@
 // Framework settings of the bootloader, applied on every include
 #define LOG_LEVEL LOG_LEVEL_NIL
 #define SYS_CLOCK_FREQ 16000000
-#define VRTS_THREAD_TIMEOUT_MS 0
+#define VRTS_THREAD_TIMEOUT_ms 0
 #define PDB_QUERY 0 // the mailbox takes init, insert, delete and a walk, no queries

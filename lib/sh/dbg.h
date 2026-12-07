@@ -116,8 +116,8 @@ int32_t DBG_AlarmTime(const RTC_AlarmCfg_t *alarm);
 int32_t DBG_Alarm(const RTC_AlarmCfg_t *alarm);
 
 // Buffer summary and hex dump, `%o` printers for the shell
-int32_t MBB_Print(MBB_t *mbb);
-int32_t MBB_PrintContent(MBB_t *mbb);
+int32_t DBG_MBB(MBB_t *mbb);
+int32_t DBG_MBBContent(MBB_t *mbb);
 
 //-------------------------------------------------------------------------------------------------
 #endif

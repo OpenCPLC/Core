@@ -30,8 +30,8 @@
 //------------------------------------------------------------------------------------------- Types
 
 typedef enum {
-  PDB_Desc = 0,  // newest first
-  PDB_Asc = 1    // oldest first
+  PDB_Dir_Desc = 0,  // newest first
+  PDB_Dir_Asc = 1    // oldest first
 } PDB_Dir_t;
 
 #if(PDB_QUERY)
@@ -78,7 +78,7 @@ typedef struct {
 
 /**
  * @brief Query of a walk, a zero field is no constraint.
- * @param[in] dir `PDB_Desc` newest first, `PDB_Asc` oldest first
+ * @param[in] dir `PDB_Dir_Desc` newest first, `PDB_Dir_Asc` oldest first
  * @param[in] number_min Records numbered `number_min` or more
  * @param[in] number_max Records numbered `number_max` or less
  * @param[in] limit Records to return, `0` = every one

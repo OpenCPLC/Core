@@ -36,6 +36,10 @@
   #define FLASH_BSY (FLASH_SR_BSY | FLASH_SR_CFGBSY | FLASH_SR_PESD)
   #define FLASH_PNB_POS FLASH_CR_PNB_Pos
   #define FLASH_PNB_MASK FLASH_CR_PNB
+#elif defined(STM32G4)
+  #define FLASH_BSY FLASH_SR_BSY
+  #define FLASH_PNB_POS FLASH_CR_PNB_Pos
+  #define FLASH_PNB_MASK (FLASH_CR_PNB | FLASH_CR_BKER)
 #endif
 
 // Busy bit and page-number field move between families, the error set does not.
@@ -114,6 +118,10 @@ static status_t flash_finish(void)
 static status_t flash_erase(uint16_t page)
 {
   if(page >= FLASH_PAGES) return ERR;
+  #if defined(STM32G4)
+    // A single bank turns pages into 4KB, which no page index here means
+    if(!(FLASH->OPTR & FLASH_OPTR_DBANK)) return ERR;
+  #endif
   WPAN_FlashEraseActivity(true);
   if(flash_unlock()) {
     WPAN_FlashEraseActivity(false);
@@ -121,17 +129,28 @@ static status_t flash_erase(uint16_t page)
   }
   FLASH->SR = FLASH_CLR_FLAGS;
   FLASH->CR &= ~FLASH_PNB_MASK;
-  #if defined(STM32G0) && defined(STM32G0C1xx)
-  // Dual bank: `BKER` picks the bank, `PNB` is the page within it, not the absolute one
-  uint32_t bank = page > 127 ? FLASH_CR_BKER : 0;
-  FLASH->CR |= bank | ((uint32_t)(page & 0x7Fu) << FLASH_PNB_POS) | FLASH_CR_PER;
+  #if defined(STM32G0C1xx) || defined(STM32G4)
+    // Dual bank: `BKER` picks the bank, `PNB` is the page within it, not the absolute one
+    uint32_t bank = page > 127 ? FLASH_CR_BKER : 0;
+    FLASH->CR |= bank | ((uint32_t)(page & 0x7Fu) << FLASH_PNB_POS) | FLASH_CR_PER;
   #else
-  FLASH->CR |= ((uint32_t)page << FLASH_PNB_POS) | FLASH_CR_PER;
+    FLASH->CR |= ((uint32_t)page << FLASH_PNB_POS) | FLASH_CR_PER;
+  #endif
+  #if defined(STM32G4)
+    // Both caches stay off through an erase and start empty after it,
+    // so no line of the page is served from before the change.
+    uint32_t cache = FLASH->ACR & (FLASH_ACR_ICEN | FLASH_ACR_DCEN);
+    FLASH->ACR &= ~(FLASH_ACR_ICEN | FLASH_ACR_DCEN);
   #endif
   FLASH->CR |= FLASH_CR_STRT;
   flash_wait();
   FLASH->CR &= ~FLASH_CR_PER;
   __DSB();
+  #if defined(STM32G4)
+    FLASH->ACR |= FLASH_ACR_ICRST | FLASH_ACR_DCRST;
+    FLASH->ACR &= ~(FLASH_ACR_ICRST | FLASH_ACR_DCRST);
+    FLASH->ACR |= cache;
+  #endif
   status_t ret = flash_finish();
   WPAN_FlashEraseActivity(false);
   if(ret) return ERR;
@@ -172,9 +191,10 @@ uint32_t FLASH_Read(uint32_t addr)
 static volatile uint32_t ecc_window;
 static volatile bool ecc_failed;
 
-// A read the current buffer or the WB data cache serves checks nothing: RM0444 and RM0434,
-// "a new read at the failing address may not generate an ECC error". So a check reads with
-// the data cache off, after this doubleword moved the current buffer off the caller's last one.
+// A read the current buffer or the data cache of WB and G4 serves checks nothing:
+// RM0444 and RM0434, "a new read at the failing address may not generate an ECC error".
+// So a check reads with the data cache off,
+// after this doubleword moved the current buffer off the caller's last one.
 static const volatile uint64_t ecc_spare = 0x5A5A5A5A5A5A5A5Aull;
 
 // `flag` set in either ECC register, `ECC2R` has the flags at the bits of `ECCR`.
@@ -184,7 +204,7 @@ static bool ecc_flagged(uint32_t flag)
 {
   if(FLASH->ECCR & flag) return true;
   #if defined(STM32G0C1xx)
-  if(FLASH->ECC2R & flag) return true;
+    if(FLASH->ECC2R & flag) return true;
   #endif
   return false;
 }
@@ -194,7 +214,7 @@ static void ecc_clear(void)
 {
   FLASH->ECCR = FLASH_ECCR_ECCC | FLASH_ECCR_ECCD;
   #if defined(STM32G0C1xx)
-  FLASH->ECC2R = FLASH_ECC2R_ECCC | FLASH_ECC2R_ECCD;
+    FLASH->ECC2R = FLASH_ECC2R_ECCC | FLASH_ECC2R_ECCD;
   #endif
 }
 
@@ -203,9 +223,9 @@ static void ecc_clear(void)
 static status_t ecc_copy(uint32_t addr, uint8_t *data, uint32_t size, bool *corrected)
 {
   if(corrected) *corrected = false;
-  #if defined(STM32WB)
-  uint32_t dcen = FLASH->ACR & FLASH_ACR_DCEN;
-  FLASH->ACR &= ~FLASH_ACR_DCEN;
+  #if defined(STM32WB) || defined(STM32G4)
+    uint32_t dcen = FLASH->ACR & FLASH_ACR_DCEN;
+    FLASH->ACR &= ~FLASH_ACR_DCEN;
   #endif
   (void)ecc_spare;
   status_t status = OK;
@@ -232,8 +252,8 @@ static status_t ecc_copy(uint32_t addr, uint8_t *data, uint32_t size, bool *corr
     }
   }
   ecc_clear();
-  #if defined(STM32WB)
-  FLASH->ACR |= dcen;
+  #if defined(STM32WB) || defined(STM32G4)
+    FLASH->ACR |= dcen;
   #endif
   return status;
 }
@@ -326,17 +346,19 @@ status_t FLASH_WritePage(uint16_t page, const uint8_t *data)
   // Fast programming takes only the page erased last, so a blank page is erased again
   if(flash_erase(page)) return ERR;
   uint32_t addr = FLASH_GetAddress(page, 0);
-  #if defined(STM32WB)
-  // A row program breaks on every CPU2 fetch and ends in `MISERR`, and the radio core
-  // outlives a CPU1 reset, so the page goes in double words, the way the EEPROM writes.
-  for(uint32_t i = 0; i < FLASH_PAGE_SIZE; i += 8) {
-    const uint32_t *d = (const uint32_t *)(data + i);
-    if(FLASH_Write(addr + i, d[0], d[1])) return ERR;
-  }
+  #if defined(STM32G0)
+    for(uint32_t i = 0; i < FLASH_PAGE_SIZE; i += 256) {
+      if(FLASH_WriteFast(addr + i, (const uint32_t *)(data + i))) return ERR;
+    }
   #else
-  for(uint32_t i = 0; i < FLASH_PAGE_SIZE; i += 256) {
-    if(FLASH_WriteFast(addr + i, (const uint32_t *)(data + i))) return ERR;
-  }
+    // On WB a row program breaks on every CPU2 fetch and ends in `MISERR`,
+    // and the radio core outlives a CPU1 reset,
+    // so the page goes in double words, the way the EEPROM writes.
+    // G4 has no row program in Core and writes double words the same way.
+    for(uint32_t i = 0; i < FLASH_PAGE_SIZE; i += 8) {
+      const uint32_t *d = (const uint32_t *)(data + i);
+      if(FLASH_Write(addr + i, d[0], d[1])) return ERR;
+    }
   #endif
   return OK;
 }
@@ -375,14 +397,14 @@ status_t FLASH_Protect(uint16_t first, uint16_t last)
 {
   if(first > last || last >= FLASH_PAGES) return ERR;
   volatile uint32_t *area = &FLASH->WRP1BR;
-  #if defined(STM32G0C1xx)
-  // The second bank has areas of its own, counting pages from its first one
-  if((first > 127) != (last > 127)) return ERR;
-  if(first > 127) {
-    area = &FLASH->WRP2BR;
-    first -= 128;
-    last -= 128;
-  }
+  #if defined(STM32G0C1xx) || defined(STM32G4)
+    // The second bank has areas of its own, counting pages from its first one
+    if((first > 127) != (last > 127)) return ERR;
+    if(first > 127) {
+      area = &FLASH->WRP2BR;
+      first -= 128;
+      last -= 128;
+    }
   #endif
   uint32_t range = ((uint32_t)last << FLASH_WRP1BR_WRP1B_END_Pos) | first;
   if((*area & FLASH_WRP_FIELDS) == range) return OK; // no flash wear, no reset

@@ -99,9 +99,9 @@ status_t SHT4X_Loop(SHT4X_t *sht4x);
  * @brief Send a command that returns no data, such as a reset or a heater pulse.
  * @param[in] sht4x Sensor instance
  * @param[in] cmd Command, see `SHT4X_CMD_t`
- * @return `true` when the sensor acknowledged.
+ * @return `OK` when the sensor acknowledged, `ERR` otherwise
  */
-bool SHT4X_Command(SHT4X_t *sht4x, SHT4X_CMD_t cmd);
+status_t SHT4X_Send(SHT4X_t *sht4x, SHT4X_CMD_t cmd);
 
 float SHT4X_Temperature_C(SHT4X_t *sht4x);  // last temperature in °C, `NaN` when expired
 float SHT4X_Humidity_RH(SHT4X_t *sht4x);    // last humidity in %RH, `NaN` when expired

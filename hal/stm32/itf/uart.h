@@ -36,7 +36,7 @@
 //------------------------------------------------------------------------------------------- Types
 
 // Data is always one byte. Parity does not take a data bit away,
-// it adds a ninth bit to the word: a parity frame is 8 data bits plus 1 parity bit
+// it adds a ninth bit to the word: a parity frame is 8 data bits plus 1 parity bit.
 typedef enum {
   UART_Parity_None = 0,
   UART_Parity_Odd = 1,
@@ -56,6 +56,8 @@ typedef enum {
   #include "uart_g0.h"
 #elif defined(STM32WB)
   #include "uart_wb.h"
+#elif defined(STM32G4)
+  #include "uart_g4.h"
 #endif
 
 //---------------------------------------------------------------------------------------- Pin maps
@@ -82,6 +84,11 @@ extern const GPIO_Map_t UART_RX_MAP[];
  * @param[in] tim Timeout timer for a port without the hardware receiver timeout
  * @param[in] buff Receive ring
  * @param[in] prefix Address byte sent ahead of every transfer, `0` = none
+ * @param[in] wakeup A received byte wakes the core out of Stop, the port running from a clock
+ *   kept through Stop; a port without a wakeup line reads it back `false`
+ * @param[in] Callback Called from the interrupt after every event of the port:
+ *   a byte in, a frame closed, a transfer done; `NULL` = none
+ * @param[in] callback_arg Argument of `Callback`
  * Internal:
  * @param _dma TX DMA register set
  * @param _tx_busy DMA transfer in progress
@@ -102,6 +109,9 @@ typedef struct {
   TIM_t *tim;
   BUFF_t *buff;
   uint8_t prefix;
+  bool wakeup;
+  void (*Callback)(void *);
+  void *callback_arg;
   // internal
   DMA_t _dma;
   volatile bool _tx_busy;
@@ -131,7 +141,7 @@ void UART_ReInit(UART_t *uart);
 void UART_SetTimeout(UART_t *uart, uint16_t timeout);
 
 // Transmit state: `SendCompleted` once the last bit left the pin,
-// `IsFree` once the DMA transfer is done and another one may start
+// `IsFree` once the DMA transfer is done and another one may start.
 bool UART_SendCompleted(UART_t *uart);
 bool UART_SendActive(UART_t *uart);
 bool UART_IsBusy(UART_t *uart);
@@ -156,8 +166,9 @@ status_t UART_Send(UART_t *uart, const uint8_t *data, uint16_t len);
  */
 status_t UART_SendPolled(UART_t *uart, const uint8_t *data, uint16_t len);
 
-// Received frames, one at a time: bytes of the current one, frames waiting,
-// copy out, as a heap string, skip, or drop them all
+// Received frames, one at a time: whether one waits, bytes of the current one, frames waiting,
+// copy out, as a heap string, skip, or drop them all.
+bool UART_ReceiveCompleted(UART_t *uart);
 uint16_t UART_Size(UART_t *uart);
 uint16_t UART_MessageCount(UART_t *uart);
 uint16_t UART_Read(UART_t *uart, uint8_t *data);

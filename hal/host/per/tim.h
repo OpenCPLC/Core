@@ -156,6 +156,9 @@ void TIM_MaxAutoreload(TIM_t *tim);
  */
 uint16_t TIM_Event(TIM_t *tim);
 
+// An update event since the last call, the count of `TIM_Event` cleared as it reads
+bool TIM_Updated(TIM_t *tim);
+
 /**
  * @brief Route an event to `TRGO`.
  * @param[in,out] tim Timer instance
@@ -166,18 +169,18 @@ void TIM_MasterMode(TIM_t *tim, TIM_MasterMode_t mode);
 //------------------------------------------------------------------------------------------- Delay
 
 /**
- * @brief Run a timer as the tick source of `DELAY_Wait`.
+ * @brief Run a timer as the tick source of `TIM_DelayWait`.
  * @param[in,out] tim Timer instance
  * @param[in] base_time Tick rate
  */
-void DELAY_Init(TIM_t *tim, TIM_BaseTime_t base_time);
+void TIM_DelayInit(TIM_t *tim, TIM_BaseTime_t base_time);
 
 /**
  * @brief Busy-wait on a delay timer.
  * @param[in,out] tim Timer instance
  * @param[in] value Wait [ticks of `base_time`]
  */
-void DELAY_Wait(TIM_t *tim, uint32_t value);
+void TIM_DelayWait(TIM_t *tim, uint32_t value);
 
 //------------------------------------------------------------------------------------------ Inline
 
