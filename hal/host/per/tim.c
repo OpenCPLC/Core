@@ -38,6 +38,13 @@ void TIM_MasterMode(TIM_t *tim, TIM_MasterMode_t mode)
   unused(mode);
 }
 
+void TIM_SlaveMode(TIM_t *tim, TIM_SlaveMode_t mode, TIM_Trigger_t trigger)
+{
+  unused(tim);
+  unused(mode);
+  unused(trigger);
+}
+
 void TIM_DelayInit(TIM_t *tim, TIM_BaseTime_t base_time)
 {
   unused(tim);

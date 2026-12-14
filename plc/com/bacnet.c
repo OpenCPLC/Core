@@ -378,7 +378,7 @@ static bool property_value(BACNET_Tag_In_t *in, BACNET_Tag_t *value, bool *singl
   while(BACNET_Tag_Read(in, &tag)) {
     if(tag.closing && !depth) {
       if(tag.number != 3) break;
-      *single = count == 1 && !value->opening;
+      *single = count == 1;
       return count > 0;
     }
     if(!count) *value = tag;
