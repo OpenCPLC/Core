@@ -60,6 +60,27 @@ typedef enum {
   TIM_MasterMode_OC4 = 7
 } TIM_MasterMode_t;
 
+// What the trigger input does to the counter, the `SMS` field
+typedef enum {
+  TIM_SlaveMode_Disable = 0,
+  TIM_SlaveMode_Reset = 4,
+  TIM_SlaveMode_Gated = 5,
+  TIM_SlaveMode_Trigger = 6,
+  TIM_SlaveMode_ExternalClock = 7,
+} TIM_SlaveMode_t;
+
+// Trigger input, the `TS` field; the timer behind each `ITRx` is a table of the reference manual
+typedef enum {
+  TIM_Trigger_ITR0 = 0,
+  TIM_Trigger_ITR1 = 1,
+  TIM_Trigger_ITR2 = 2,
+  TIM_Trigger_ITR3 = 3,
+  TIM_Trigger_TI1Edge = 4,
+  TIM_Trigger_TI1 = 5,
+  TIM_Trigger_TI2 = 6,
+  TIM_Trigger_ETR = 7,
+} TIM_Trigger_t;
+
 // Delay timer tick rate [Hz]
 typedef enum {
   TIM_BaseTime_1us = 1000000,
@@ -148,6 +169,17 @@ bool TIM_Updated(TIM_t *tim);
  * @param[in] mode Event routed
  */
 void TIM_MasterMode(TIM_t *tim, TIM_MasterMode_t mode);
+
+/**
+ * @brief Let the trigger input drive the counter.
+ *   `TIM_SlaveMode_Trigger` stops and rewinds the counter,
+ *   so the next rising edge of the trigger starts it from zero,
+ *   together with every timer armed the same way.
+ * @param[in,out] tim Timer instance
+ * @param[in] mode What the trigger does to the counter
+ * @param[in] trigger Trigger input
+ */
+void TIM_SlaveMode(TIM_t *tim, TIM_SlaveMode_t mode, TIM_Trigger_t trigger);
 
 //------------------------------------------------------------------------------------------- Delay
 

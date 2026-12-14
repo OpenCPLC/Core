@@ -67,6 +67,21 @@ void TIM_MasterMode(TIM_t *tim, TIM_MasterMode_t mode)
   tim->reg->CR2 = (tim->reg->CR2 & ~TIM_CR2_MMS_Msk) | (mode << TIM_CR2_MMS_Pos);
 }
 
+void TIM_SlaveMode(TIM_t *tim, TIM_SlaveMode_t mode, TIM_Trigger_t trigger)
+{
+  if(mode == TIM_SlaveMode_Trigger) {
+    // `URS` keeps the rewind from raising an update
+    uint32_t cr1 = tim->reg->CR1 & ~TIM_CR1_CEN;
+    tim->reg->CR1 = cr1 | TIM_CR1_URS;
+    TIM_ResetValue(tim);
+    tim->reg->CR1 = cr1;
+  }
+  // `TS` changes only with the slave mode off, or the switch itself counts as an edge
+  tim->reg->SMCR &= ~TIM_SMCR_SMS_Msk;
+  tim->reg->SMCR = (tim->reg->SMCR & ~TIM_SMCR_TS_Msk) | ((uint32_t)trigger << TIM_SMCR_TS_Pos);
+  tim->reg->SMCR |= (uint32_t)mode << TIM_SMCR_SMS_Pos;
+}
+
 //------------------------------------------------------------------------------------------- Delay
 
 void TIM_DelayInit(TIM_t *tim, TIM_BaseTime_t base_time)

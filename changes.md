@@ -2,6 +2,10 @@
 
 Release history of **OpenCPLC Core**, newest first.
 
+## `0.7.1` Timers
+
+- `TIM_SlaveMode` starts timers together from one trigger
+
 ## `0.7.0` STM32G474
 
 - **STM32G474** joins G0 and WB, USB and sleep included
