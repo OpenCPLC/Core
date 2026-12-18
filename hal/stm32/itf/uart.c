@@ -15,7 +15,7 @@ static void dma_handler(UART_t *uart)
   if(uart->_dma.reg->ISR & tc_mask) {
     uart->_dma.reg->IFCR = tc_mask;
     uart->reg->CR1 |= USART_CR1_TCIE;
-    uart->_tx_busy = false;
+    if(!uart->fifo) uart->_tx_busy = false; // a FIFO still sends the end of the transfer
   }
   if(uart->Callback) uart->Callback(uart->callback_arg);
 }
@@ -30,17 +30,22 @@ static void irq_handler(UART_t *uart)
     (void)uart->reg->RDR;
     return;
   }
+  // Byte past a full FIFO lost, its flag would hold the interrupt on
+  if(isr & USART_ISR_ORE) uart->reg->ICR = USART_ICR_ORECF;
   if(isr & USART_ISR_RXNE_RXFNE) {
     BUFF_Push(uart->buff, (uint8_t)uart->reg->RDR);
     if(uart->tim) {
       TIM_ResetValue(uart->tim);
       TIM_Enable(uart->tim);
     }
+    // A frame closes after its last byte, so its timeout waits for those still in the FIFO
+    if(uart->fifo && (uart->reg->ISR & USART_ISR_RXNE_RXFNE)) isr &= ~USART_ISR_RTOF;
   }
   if((cr1 & USART_CR1_TCIE) && (isr & USART_ISR_TC)) {
     uart->reg->CR1 = cr1 & ~USART_CR1_TCIE;
     uart->reg->ICR = USART_ICR_TCCF;
     uart->_tc_pending = false;
+    if(uart->fifo) uart->_tx_busy = false;
     if(uart->dir) GPIO_Rst(uart->dir);
   }
   if(isr & USART_ISR_RTOF) {
@@ -50,7 +55,8 @@ static void irq_handler(UART_t *uart)
   if(uart->Callback) uart->Callback(uart->callback_arg);
 }
 
-// Frame closed by the timer of a port without the hardware receiver timeout
+// Frame closed by the timer of a port without the hardware receiver timeout.
+// It counts from the last byte read, so bytes still in a FIFO open the next frame.
 static void timeout_handler(UART_t *uart)
 {
   BUFF_Break(uart->buff);
@@ -143,6 +149,7 @@ void UART_Init(UART_t *uart)
   // A port that wakes the core runs from its own clock, the others from the bus clock
   uint32_t clock_Hz = uart->wakeup ? RCC_WakeupUART(uart->reg) : 0;
   uart->wakeup = clock_Hz != 0;
+  uart->fifo = uart->fifo && IS_UART_FIFO_INSTANCE(uart->reg);
   GPIO_InitAlternate(&UART_TX_MAP[uart->tx], false);
   GPIO_InitAlternate(&UART_RX_MAP[uart->rx], false);
   set_baudrate(uart, clock_Hz ? clock_Hz : SystemCoreClock);
@@ -151,8 +158,10 @@ void UART_Init(UART_t *uart)
   uart->reg->CR3 = 0;
   uart->reg->ICR = 0xFFFFFFFFu;
   uart->reg->RQR = USART_RQR_RXFRQ;
-  // DMA TX, overrun disable
-  uart->reg->CR3 |= USART_CR3_DMAT | USART_CR3_OVRDIS;
+  // DMA TX, overrun disable, which a FIFO would not take
+  uart->reg->CR3 |= USART_CR3_DMAT;
+  if(uart->fifo) uart->reg->CR1 |= USART_CR1_FIFOEN;
+  else uart->reg->CR3 |= USART_CR3_OVRDIS;
   switch(uart->stop_bits) {
     case UART_StopBits_0_5: uart->reg->CR2 |= USART_CR2_STOP_0; break;
     case UART_StopBits_1:   break;
@@ -295,10 +304,11 @@ status_t UART_Send(UART_t *uart, const uint8_t *data, uint16_t len)
   return OK;
 }
 
-// Flag of `ISR` polled until it sets, `false` when the port never raises it
+// Flag of `ISR` polled until it sets, `false` when the port never raises it.
+// A FIFO has up to 9 bytes to send until `TC`: 8 of its own and 1 shifting out.
 static bool wait_flag(UART_t *uart, uint32_t flag)
 {
-  for(uint32_t guard = UART_POLL_GUARD; guard; guard--) {
+  for(uint32_t guard = UART_POLL_GUARD * (uart->fifo ? 9 : 1); guard; guard--) {
     if(uart->reg->ISR & flag) return true;
   }
   return false;

@@ -21,7 +21,8 @@ void cases_sleep(void);
 void cases_adc(void);
 void cases_rng(void);
 
-// Thread that keeps the FPU busy with values of its own, misses counted in `TestsFpuMisses`
+// Thread that keeps the FPU busy with values of its own while the case of it runs,
+// misses counted in `TestsFpuMisses`.
 void tests_fpu_noise(void);
 extern volatile uint32_t TestsFpuMisses;
 

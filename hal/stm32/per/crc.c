@@ -104,7 +104,7 @@ status_t CRC_Error(const CRC_t *crc, const uint8_t *data, uint16_t count)
 
 bool CRC_Ok(const CRC_t *crc, const uint8_t *data, uint16_t count)
 {
-  return CRC_Error(crc, data, count) == OK;
+  return !CRC_Error(crc, data, count);
 }
 
 //----------------------------------------------------------------------------------------- Presets

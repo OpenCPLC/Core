@@ -305,10 +305,16 @@ uint8_t itoa_encode(int64_t nbr, char *str, uint8_t base, bool sign,
   bool negative = sign && nbr < 0;
   uint64_t unbr = negative ? (uint64_t)(-(uint64_t)nbr) : (uint64_t)nbr;
   uint8_t n = 0;
-  do {
+  // Division in 64 bits is a library routine, many times slower than one in 32 bits
+  while(unbr > UINT32_MAX) {
     str[n++] = digits[unbr % base];
     unbr /= base;
-  } while(unbr > 0);
+  }
+  uint32_t low = (uint32_t)unbr;
+  do {
+    str[n++] = digits[low % base];
+    low /= base;
+  } while(low > 0);
   // The sign takes one place of the zero padding, none of the space padding
   while(n < fill_zero - (negative ? 1 : 0)) str[n++] = '0';
   if(negative) str[n++] = '-';

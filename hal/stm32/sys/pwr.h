@@ -130,13 +130,30 @@ void PWR_Sleep(PWR_SleepMode_t mode);
  *   Stop 1 keeps the system clock it found, and only a wakeup source ends it.
  *   LPTIM1 belongs to this function and counts without a stop from its first call on,
  *   so a sleep is the difference of two reads and none of it goes uncounted.
- *   Called with interrupts masked: the LPTIM1 vector stays off, and on STM32G0,
- *   where TIM6 and DAC share it, its handler clears the compare match.
- * @param[in] ms Longest sleep [ms], up to 2s
+ *   Called with interrupts masked, it lets them run before the sleep.
+ *   The LPTIM1 vector stays off, and on STM32G0, where TIM6 and DAC share it,
+ *   its handler clears the compare match.
+ * @param[in] ms Longest sleep [ms], up to 1.9s
  * @param[in] stop Stop 1 instead of Sleep: timers, DMA and the ADC stop with the clock
  * @return Time asleep [µs], `0` without the LSE crystal or under 2ms
  */
 uint32_t PWR_Idle(uint32_t ms, bool stop);
+
+/**
+ * @brief Sleep as `PWR_Idle` does, with the system tick stopped, until an edge of a later tick.
+ *   The ticks then keep the time of the crystal.
+ *   Called with interrupts on, it returns with them masked:
+ *   add the ticks to the ticker, then let interrupts run.
+ *   Any interrupt since the last `__WFE` skips the sleep, so none is slept over
+ *   when `__SEV` and `__WFE` go first, then the check for work, then this call.
+ *   It may also come back before a sleep, while LPTIM1 takes a new match for a few periods of LSE.
+ *   Without the LSE crystal, with a tick other than 1ms, or under 2 ticks,
+ *   the system tick runs on and ends the sleep.
+ * @param[in] ticks Edges of the tick until the wake, a second of them at most
+ * @param[in] Stop Asked right before the sleep, interrupts masked: Stop 1 instead of Sleep
+ * @return Ticks to add
+ */
+uint32_t PWR_IdleTicks(uint64_t ticks, bool (*Stop)(void));
 
 /**
  * @brief Family side of `PWR_Idle` and `PWR_Sleep`: Stop 1 set for the next deep sleep.

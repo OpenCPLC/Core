@@ -30,18 +30,22 @@ typedef enum {
 
 /**
  * @brief Key-value store over two flash halves, A and B, appended one 8-byte slot at a time.
- *   A full half is rewritten into the other with one slot per key. The last slot of each
- *   half is a marker with a generation counter, the newer half wins on `Complete/Complete`.
- *   The first slot of a rewrite target takes a BEGIN tag before any data, so a power loss
- *   mid-rewrite is recognized on the next boot and no `Full/Full` data-loss path exists.
+ *   A full half is rewritten into the other with one slot per key,
+ *   the key copied last taking two, as it lands in the newest slot.
+ *   The last slot of each half is a marker with a generation counter,
+ *   the newer half wins on `Complete/Complete`.
+ *   The first slot of a rewrite target takes a BEGIN tag before any data,
+ *   so a power loss mid-rewrite is recognized on the next boot
+ *   and no `Full/Full` data-loss path exists.
  *   Reserved keys: `0xFFFFFFFF` erased, `0xFFFFFFFE` marker, `0xFFFFFFFD` begin,
  *   `0xFFFFFFFC` a slot ECC cannot read.
  *   A write cut halfway leaves a slot ECC cannot read, or one ECC corrects to a wrong value,
  *   about 5% of cuts on G071, and a slot a cut tore can pass ECC on a later read (WB55).
- *   So the newest slot of the store, the only one a cut tears, counts only when it reads
- *   clean: init moves the store without it, and the key in flight keeps its old value.
- *   The cost: a bit flipped by age in that slot drops it as well, which loses a key written
- *   only once. Elsewhere a slot ECC corrects counts as written, one it cannot read is skipped.
+ *   So the newest slot of the store, the only one a cut tears, counts only when it reads clean:
+ *   init moves the store without it, and the key in flight keeps its old value.
+ *   The cost: a bit flipped by age in that slot drops it as well,
+ *   which loses a key written only once; a value written twice in a row keeps a copy.
+ *   Elsewhere a slot ECC corrects counts as written, one it cannot read is skipped.
  *   Damage ECC misses goes unnoticed: the key its key field matches reads the damaged value.
  * @param[in] page_start First flash page
  * @param[in] page_count Number of pages, even and at least `2`
@@ -88,6 +92,8 @@ status_t EEPROM_Clear(EEPROM_t *eeprom);
 
 /**
  * @brief Store a value under a key.
+ *   A value the key holds takes no slot, so writing it every cycle wears no flash;
+ *   in the newest slot, the one a power-up may drop, it takes one copy.
  * @param[in,out] eeprom Pointer to `EEPROM_t` instance
  * @param[in] key Entry key, the reserved ones are refused
  * @param[in] value Entry value
@@ -111,7 +117,7 @@ float EEPROM_ReadF32(EEPROM_t *eeprom, uint32_t key, float default_value);
 //------------------------------------------------------------------------------------------- Cache
 
 // The `EEPROM_...` API on one instance registered with `CACHE_Init`,
-// `ERR` or the default before that
+// `ERR` or the default before that.
 status_t CACHE_Init(EEPROM_t *eeprom);
 status_t CACHE_Clear(void);
 status_t CACHE_Write(uint32_t key, uint32_t value);

@@ -2,6 +2,16 @@
 
 Release history of **OpenCPLC Core**, newest first.
 
+## `0.7.2` Idle
+
+- `PWR_IdleTicks` sleeps without tick, timed by LSE crystal
+- UART `fifo` holds bytes while interrupts are off
+- Numbers print up to 4× faster on Cortex-M0+
+- EEPROM skips a value it holds, cyclic writes wear no flash
+- Fix: idle holding interrupts off, tickless clock jumps, late delays
+- Fix: EEPROM losing a key to one aged bit after a rewrite
+- Fix: ADC start-up waiting several times too long, wake from Stop included
+
 ## `0.7.1` Timers
 
 - `TIM_SlaveMode` starts timers together from one trigger
