@@ -32,8 +32,9 @@ static uint64_t _slot(uint32_t addr)
 }
 
 // State of a half, generation of a `Complete` one in `*gen_out` (`NULL` = skip).
-// Priority: Complete, InProgress, Full, Filled, Empty. A rewrite target is InProgress by its
-// BEGIN tag or by a marker it did not finish, which closes the `Full/Full` data-loss path
+// Priority: Complete, InProgress, Full, Filled, Empty.
+// A rewrite target is InProgress by its BEGIN tag or by a marker it did not finish,
+// which closes the `Full/Full` data-loss path.
 static EEPROM_State_t _storage_status(EEPROM_t *e, EEPROM_Storage_t s, uint16_t *gen_out)
 {
   uint32_t start = e->_addr_start[s];
@@ -47,8 +48,8 @@ static EEPROM_State_t _storage_status(EEPROM_t *e, EEPROM_Storage_t s, uint16_t 
   }
   uint32_t slot0_key = (uint32_t)_slot(start);
   if(slot0_key == EEPROM_BEGIN_KEY) return EEPROM_State_InProgress;
-  // Only a rewrite writes the marker: one written but not whole is that rewrite cut, also
-  // once a cut clear took its BEGIN tag, which shares the page in a half of one page
+  // Only a rewrite writes the marker: one written but not whole is that rewrite cut,
+  // also once a cut clear took its BEGIN tag, which shares the page in a half of one page.
   if(marker_word != EEPROM_ERASED_WORD) return EEPROM_State_InProgress;
   uint32_t last_data = marker - 8;
   if(_slot(last_data) != EEPROM_ERASED_WORD) return EEPROM_State_Full;
@@ -59,7 +60,7 @@ static EEPROM_State_t _storage_status(EEPROM_t *e, EEPROM_Storage_t s, uint16_t 
 }
 
 // Slot after the last non-erased one of a half: holes from failed writes stay holes,
-// a write never lands in the middle of the log
+// a write never lands in the middle of the log.
 static uint32_t _find_cursor(EEPROM_t *e, EEPROM_Storage_t s)
 {
   uint32_t start = e->_addr_start[s];
@@ -72,10 +73,10 @@ static uint32_t _find_cursor(EEPROM_t *e, EEPROM_Storage_t s)
 }
 
 // Newest slot of a half unless it reads clean, `0` otherwise.
-// A write cut halfway leaves its slot unreadable or corrected to a wrong value, about 5% of
-// cuts on G071, and a slot a cut tore can pass ECC on a later read (WB55). Nothing tells
-// a correction from a bit flipped by age: the newest slot, the only one a cut tears,
-// counts only when it reads clean
+// A write cut halfway leaves its slot unreadable or corrected to a wrong value,
+// about 5% of cuts on G071, and a slot a cut tore can pass ECC on a later read (WB55).
+// Nothing tells a correction from a bit flipped by age:
+// the newest slot, the only one a cut tears, counts only when it reads clean.
 static uint32_t _torn_tail(EEPROM_t *e, EEPROM_Storage_t s)
 {
   uint32_t cursor = _find_cursor(e, s);
@@ -84,16 +85,17 @@ static uint32_t _torn_tail(EEPROM_t *e, EEPROM_Storage_t s)
   return FLASH_Check(cursor - 8, 8, &corrected) || corrected ? cursor - 8 : 0;
 }
 
-// Newest entry of a key: physical order is write order, so the scan runs down from the cursor,
-// every slot above it erased
-static status_t _read_key(EEPROM_t *e, uint32_t key, uint32_t *out)
+// Newest entry of a key under `*end`, which then points at it: physical order is write order,
+// so the scan runs down, every slot above the cursor erased.
+static status_t _read_key(EEPROM_t *e, uint32_t key, uint32_t *end, uint32_t *out)
 {
   uint32_t start = e->_addr_start[e->_active];
-  for(uint32_t addr = e->_cursor; addr > start;) {
+  for(uint32_t addr = *end; addr > start;) {
     addr -= 8;
     uint64_t slot = _slot(addr);
     if((uint32_t)slot >= EEPROM_DAMAGED_KEY) continue; // erased, marker, BEGIN or damaged
     if((uint32_t)slot == key) {
+      *end = addr;
       *out = (uint32_t)(slot >> 32);
       return OK;
     }
@@ -131,6 +133,8 @@ static status_t _write_marker(EEPROM_t *e, EEPROM_Storage_t s, uint16_t gen)
 
 // Copy the newest value of every key from `src_s` into the other half, newest first,
 // then mark it with `_generation + 1` and clear the source.
+// The key copied last takes a second slot while one stays free:
+// it is the newest slot, the one `_torn_tail` drops unless it reads clean.
 // The BEGIN tag lands before any data,
 // so a power loss before the marker leaves a recognizable target;
 // one between the marker and the clear leaves `Complete/Complete`, resolved by generation.
@@ -151,6 +155,7 @@ static status_t _rewrite(EEPROM_t *e, EEPROM_Storage_t src_s, uint32_t skip)
   if(FLASH_Write(dst_start, EEPROM_BEGIN_KEY, (uint32_t)new_gen)) return ERR;
   uint32_t dst_cursor = dst_start + 8;
   uint32_t src = src_end;
+  uint64_t last = EEPROM_ERASED_WORD;
   while(src > src_start) {
     src -= 8;
     if(src == skip) continue;
@@ -162,6 +167,11 @@ static status_t _rewrite(EEPROM_t *e, EEPROM_Storage_t src_s, uint32_t skip)
     if(dst_cursor + 8 >= dst_marker) break;
     if(FLASH_Write(dst_cursor, key, (uint32_t)(slot >> 32))) return ERR;
     dst_cursor += 8;
+    last = slot;
+  }
+  if(last != EEPROM_ERASED_WORD && dst_cursor + 8 < dst_marker) {
+    if(FLASH_Write(dst_cursor, (uint32_t)last, (uint32_t)(last >> 32))) return ERR;
+    dst_cursor += 8;
   }
   if(_write_marker(e, dst_s, new_gen)) return ERR;
   e->_active = dst_s;
@@ -172,7 +182,7 @@ static status_t _rewrite(EEPROM_t *e, EEPROM_Storage_t src_s, uint32_t skip)
 }
 
 // A half holding a store no source stands behind: one whose marker aged unreadable.
-// It goes on as the store, under the generation its BEGIN tag carries
+// It goes on as the store, under the generation its BEGIN tag carries.
 static void _take_over(EEPROM_t *e, EEPROM_Storage_t s)
 {
   uint64_t begin = _slot(e->_addr_start[s]);
@@ -365,14 +375,21 @@ static status_t _store_kv(EEPROM_t *e, uint32_t key, uint32_t value)
 status_t EEPROM_Write(EEPROM_t *e, uint32_t key, uint32_t value)
 {
   if(!e->_init || key >= EEPROM_DAMAGED_KEY) return ERR;
+  // A value the key holds takes no slot, written every cycle it wears no flash.
+  // In the newest slot it takes one copy: `_torn_tail` may drop that slot, never one below it.
+  uint32_t end = e->_cursor, newest, older;
+  if(!_read_key(e, key, &end, &newest) && newest == value) {
+    if(end + 8 != e->_cursor) return OK;
+    if(!_read_key(e, key, &end, &older) && older == value) return OK;
+  }
   return _store_kv(e, key, value);
 }
 
 uint32_t EEPROM_Read(EEPROM_t *e, uint32_t key, uint32_t default_value)
 {
   if(!e->_init || key >= EEPROM_DAMAGED_KEY) return default_value;
-  uint32_t value;
-  if(_read_key(e, key, &value)) return default_value;
+  uint32_t end = e->_cursor, value;
+  if(_read_key(e, key, &end, &value)) return default_value;
   return value;
 }
 

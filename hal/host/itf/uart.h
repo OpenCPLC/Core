@@ -97,8 +97,10 @@ typedef void (*UART_HostLine_t)(void *ctx, const uint8_t *data, uint16_t len);
  * @param[in] tim Timeout timer for a port without the hardware receiver timeout
  * @param[in] buff Receive ring
  * @param[in] prefix Address byte sent ahead of every transfer, `0` = none
- * @param[in] wakeup A received byte wakes the core out of Stop, the port running from a clock
- *   kept through Stop; a port without a wakeup line reads it back `false`
+ * @param[in] wakeup A received byte wakes the core out of Stop,
+ *   the port running from a clock kept through Stop;
+ *   a port without a wakeup line reads it back `false`;
+ *   the timeout that closes a frame does not wake it: no Stop while `UART_Receiving`
  * @param[in] fifo Bytes received while the interrupt is held off wait in the 8-byte FIFO,
  *   and the port frees once the last bit left the pin; a port without a FIFO reads it back `false`
  * @param[in] Callback Called from the interrupt after every event of the port:

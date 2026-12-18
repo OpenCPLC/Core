@@ -93,7 +93,7 @@ static void fifo_keeps_a_frame_while_interrupts_wait(void)
 static void fifo_frees_the_port_after_the_last_bit(void)
 {
   fifo_init(921600);
-  TEST_Check(UART_Send(&loop, FRAME, sizeof(FRAME)) == OK, "transfer started");
+  TEST_Check(!UART_Send(&loop, FRAME, sizeof(FRAME)), "transfer started");
   uint32_t guard = 1000000;
   while(guard && UART_IsBusy(&loop)) guard--;
   TEST_Check(UART_IsFree(&loop) && UART_SendCompleted(&loop), "free once the last bit left");
@@ -103,7 +103,7 @@ static void fifo_frees_the_port_after_the_last_bit(void)
 static void polled_send_waits_out_the_fifo(void)
 {
   fifo_init(600);
-  TEST_Check(UART_SendPolled(&loop, FRAME, sizeof(FRAME)) == OK, "polled out at 600 baud");
+  TEST_Check(!UART_SendPolled(&loop, FRAME, sizeof(FRAME)), "polled out at 600 baud");
   TEST_Check(frame_back(FRAME, sizeof(FRAME), 500), "8 bytes back, kept in the FIFO meanwhile");
 }
 

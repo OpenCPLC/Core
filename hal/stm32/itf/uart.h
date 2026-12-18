@@ -69,8 +69,7 @@ extern const GPIO_Map_t UART_RX_MAP[];
 
 /**
  * @brief UART with DMA transmit and a framed receive ring.
- *   A frame closes on the receiver timeout: the hardware one, or a timer when the port
- *   has none.
+ *   A frame closes on the receiver timeout: the hardware one, or a timer when the port has none.
  * @param[in] reg USART peripheral registers
  * @param[in] tx TX pin mapping
  * @param[in] rx RX pin mapping
@@ -84,8 +83,10 @@ extern const GPIO_Map_t UART_RX_MAP[];
  * @param[in] tim Timeout timer for a port without the hardware receiver timeout
  * @param[in] buff Receive ring
  * @param[in] prefix Address byte sent ahead of every transfer, `0` = none
- * @param[in] wakeup A received byte wakes the core out of Stop, the port running from a clock
- *   kept through Stop; a port without a wakeup line reads it back `false`
+ * @param[in] wakeup A received byte wakes the core out of Stop,
+ *   the port running from a clock kept through Stop;
+ *   a port without a wakeup line reads it back `false`;
+ *   the timeout that closes a frame does not wake it: no Stop while `UART_Receiving`
  * @param[in] fifo Bytes received while the interrupt is held off wait in the 8-byte FIFO,
  *   and the port frees once the last bit left the pin; a port without a FIFO reads it back `false`
  * @param[in] Callback Called from the interrupt after every event of the port:

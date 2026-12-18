@@ -168,8 +168,12 @@ uint32_t ADC_SampleDelay_ns(ADC_t *adc, uint8_t k)
 
 void ADC_Delay_us(uint32_t us)
 {
-  // Two core cycles a pass at least, so wait never comes out short
-  for(uint32_t n = SystemCoreClock / 2000000u * us + 1; n; n--) __NOP();
+  // Fewest cycles of a pass, `subs` and a taken `bne`, so the wait never comes out short.
+  // Up to Cortex-M4 that is 3, and a later core may run a pass in 1.
+  uint32_t pass = __CORTEX_M <= 4 ? 3 : 1;
+  uint32_t n = (SystemCoreClock + 999999u) / 1000000u * us / pass + 1;
+  // Unified syntax, as GCC turns it off for inline assembly on Cortex-M0+
+  __asm volatile(".syntax unified\n 1: subs %0, #1\n bne 1b" : "+l"(n) : : "cc");
 }
 
 //-------------------------------------------------------------------------------------------------

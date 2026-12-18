@@ -44,8 +44,9 @@ static uint16_t idle_count(void)
   return (uint16_t)count;
 }
 
-// From the first sleep on LPTIM1 counts without a stop, so a sleep is the difference of two
-// reads of one counter. Its compare match is the one interrupt it raises.
+// From the first sleep on LPTIM1 counts without a stop,
+// so a sleep is the difference of two reads of one counter.
+// Its compare match is the one interrupt it raises.
 static void idle_start(void)
 {
   if((IDLE_BUS & IDLE_BUS_EN) && (LPTIM1->CR & LPTIM_CR_ENABLE)) return;
@@ -160,7 +161,9 @@ uint32_t PWR_IdleTicks(uint64_t ticks, bool (*Stop)(void))
   // Half a turn of the counter at most, rounded up, so the wake never comes before the edge
   uint32_t span = (uint32_t)left + (minv(ticks, 1000u) - 1) * IDLE_TICK;
   bool stop = Stop();
-  if(idle_set((uint16_t)(from + span / IDLE_COUNT + 1), stop)) idle_sleep(stop);
+  // An interrupt that pended just before the mask may have raised no event: no sleep then
+  bool pending = SCB->ICSR & SCB_ICSR_VECTPENDING_Msk;
+  if(!pending && idle_set((uint16_t)(from + span / IDLE_COUNT + 1), stop)) idle_sleep(stop);
   SCB->SCR &= ~SCB_SCR_SEVONPEND_Msk;
   left -= (uint16_t)(idle_count() - from) * IDLE_COUNT;
   int32_t passed = (IDLE_TICK - left) / IDLE_TICK; // edges
