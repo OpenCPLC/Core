@@ -2,6 +2,13 @@
 
 Release history of **OpenCPLC Core**, newest first.
 
+## `0.7.2` Idle
+
+- `PWR_IdleTicks` sleeps without tick, timed by LSE crystal
+- UART `fifo` holds bytes while interrupts are off
+- Numbers print up to 4× faster on Cortex-M0+
+- Fix: idle holding interrupts off, tickless clock jumps, late delays
+
 ## `0.7.1` Timers
 
 - `TIM_SlaveMode` starts timers together from one trigger

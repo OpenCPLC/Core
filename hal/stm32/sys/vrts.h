@@ -24,7 +24,7 @@
 #endif
 
 #ifndef VRTS_SWITCHING
-  // Cooperative thread switching, off makes `let` a plain `__WFI`
+  // Cooperative thread switching, off makes `let` a plain `__WFE`
   #define VRTS_SWITCHING 1
 #endif
 
@@ -38,7 +38,7 @@
 #endif
 
 #ifndef VRTS_TICKLESS
-  // Idle without the system tick, timed by `PWR_Idle` up to the nearest wait.
+  // Idle without a system tick of 1ms, timed by `PWR_IdleTicks` up to the nearest wait.
   // A `timeout` condition no interrupt sets, such as a pin, is then seen only at its deadline.
   #define VRTS_TICKLESS 0
 #endif
@@ -123,7 +123,7 @@ int32_t tick_diff(uint64_t tick);
 
 //------------------------------------------------------------------------------------------- Delay
 
-// Wait `ms` yielding to other threads, or blocking with `__WFI`
+// Wait `ms` yielding to other threads, or blocking with `__WFE`
 void delay(uint32_t ms);
 void sleep(uint32_t ms);
 

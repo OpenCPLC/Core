@@ -3,7 +3,7 @@
 /**
  * Low-power modes of STM32G4 against the RTC.
  * Stop 1 ends on the wakeup timer, and `PWR_Sleep` brings the crystal PLL back after it.
- * The sleeps of `PWR_Idle` add up to the time the RTC counts over them.
+ * The sleeps of `PWR_Idle` and the ticks of `PWR_IdleTicks` add up to the time of the RTC.
  */
 #include <test.h>
 #include <vrts.h>
@@ -32,8 +32,7 @@ static void stop1_wakes_on_the_rtc(void)
   TEST_Check(span_ms >= 500 && span_ms <= 2500, "Stop 1 for %u ms of 1s", span_ms);
 }
 
-// The sleeps of `PWR_Idle` add up to the time the RTC counts over them, as the tick-less mode
-// of VRTS needs: it stops the system tick and takes what the sleeps return instead.
+// The sleeps of `PWR_Idle` add up to the time the RTC counts over them
 static void idle_adds_up_to_the_rtc(void)
 {
   DBG_Flush();
@@ -54,8 +53,34 @@ static void idle_adds_up_to_the_rtc(void)
   TEST_Check(gap_ms <= 5, "%u ms asleep of %u ms on the RTC", slept_ms, span_ms);
 }
 
+static bool sleep_only(void) { return false; }
+
+// Ticks slept over and ticks counted add up to the time of the RTC, as the tickless idle needs.
+// Work between the sleeps grows by a step a round, so they start at every place of a tick.
+static void ticks_add_up_to_the_rtc(void)
+{
+  DBG_Flush();
+  uint64_t start_ms = RTC_TimestampMs();
+  uint64_t start = tick_now();
+  uint32_t slept = 0;
+  for(uint16_t i = 0; i < 400; i++) {
+    __SEV();
+    __WFE();
+    uint32_t ticks = PWR_IdleTicks(5, sleep_only);
+    VrtsTicker += ticks;
+    __enable_irq();
+    slept += ticks;
+    for(volatile uint32_t work = 50 * i; work; work--);
+  }
+  int32_t ticker_ms = tick_diff(start);
+  int32_t gap_ms = ticker_ms - (int32_t)(RTC_TimestampMs() - start_ms);
+  TEST_Check(slept >= 1500, "%u ticks slept over in 400 sleeps of 5", slept);
+  TEST_Check(gap_ms >= -5 && gap_ms <= 5, "ticker %i ms off the RTC in %i ms", gap_ms, ticker_ms);
+}
+
 void cases_sleep(void)
 {
   TEST(stop1_wakes_on_the_rtc);
   TEST(idle_adds_up_to_the_rtc);
+  TEST(ticks_add_up_to_the_rtc);
 }

@@ -113,23 +113,31 @@ bool vrts_unlock(void)
 
 // Ready unless waiting: for its tick, or for its condition, which the caller checks for it.
 // A met condition ends the wait here, since a one-shot one is spent by this very call.
-static bool thread_ready(VRTS_Task_t *thread)
+static bool thread_ready(VRTS_Task_t *thread, uint64_t now)
 {
   if(!thread->wake) return true;
   if(thread->Free && thread->Free(thread->subject)) {
     thread->wake = 0;
     return true;
   }
-  return ticker_get() >= thread->wake;
+  return now >= thread->wake;
 }
 
-// Next thread ready in turn after `current`, `current` itself checked last; `count` when none is
+// Next thread ready in turn after `current`, `current` itself checked last; `count` when none is.
+// An interrupt since the start of the check sets the event register,
+// so a `WFE` after it returns at once and the wake is not slept over.
 static uint32_t next_ready(uint32_t current)
 {
+  #if(VRTS_THREAD_TIMEOUT_ms)
+    hold_ticker = hold_timeout;
+  #endif
+  __SEV();
+  __WFE(); // clears the event register
+  uint64_t now = ticker_get();
   uint32_t i = current;
   do {
     i = i + 1 < vrts.count ? i + 1 : 0;
-    if(thread_ready(&vrts.threads[i])) return i;
+    if(thread_ready(&vrts.threads[i], now)) return i;
   } while(i != current);
   return vrts.count;
 }
@@ -152,56 +160,21 @@ __attribute__((weak)) bool vrts_idle_stop(void)
   return false;
 }
 
-// Sleep without the tick up to the nearest wait. The part of the tick period already run
-// and the sleep go onto the ticker, and what falls short of a tick waits for the next sleep.
-// A sleep `PWR_Idle` does not time, its `0`, falls back to `WFI` with the tick running.
+// Sleep without the tick up to the nearest wait
 static void sleep_core(void)
 {
-  static uint32_t asleep_us; // time no tick holds yet
   uint64_t wake = wake_nearest();
   uint64_t now = ticker_get();
-  if(wake <= now + 1) {
-    __WFI();
-    return;
-  }
-  uint64_t span_ms = (wake - now) * tick_ms;
-  SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
-  // A period run out has its tick pending, and that tick counts it
-  uint32_t val = SysTick->VAL;
-  if(val) asleep_us += (uint32_t)((uint64_t)(SysTick->LOAD - val) * 1000000u / SystemCoreClock);
-  uint32_t slept_us = PWR_Idle(span_ms > 2000 ? 2000 : (uint32_t)span_ms, vrts_idle_stop());
-  SysTick->VAL = 0;
-  SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
-  asleep_us += slept_us;
-  uint32_t period_us = tick_ms * 1000;
-  VrtsTicker += asleep_us / period_us;
-  asleep_us %= period_us;
-  if(!slept_us) __WFI();
+  uint32_t ticks = PWR_IdleTicks(wake > now ? wake - now : 0, vrts_idle_stop);
+  VrtsTicker += ticks; // interrupts wait for it, as their handlers read the ticker
+  __enable_irq();
 }
 
 #else
 
-static inline void sleep_core(void) { __WFI(); }
+static inline void sleep_core(void) { __WFE(); }
 
 #endif
-
-// No thread ready: the core sleeps until an interrupt, the system tick among them.
-// The last check runs with interrupts masked, so one taken after it still ends the sleep:
-// `WFI` returns on an interrupt pending behind the mask, which runs once the mask is lifted.
-static uint32_t idle(uint32_t current)
-{
-  while(1) {
-    uint32_t primask = __get_PRIMASK();
-    __disable_irq();
-    uint32_t next = next_ready(current);
-    if(next == vrts.count) sleep_core();
-    __set_PRIMASK(primask);
-    #if(VRTS_THREAD_TIMEOUT_ms)
-      hold_ticker = hold_timeout; // a sleeping core is held by no thread
-    #endif
-    if(next != vrts.count) return next;
-  }
-}
 
 void let(void)
 {
@@ -213,10 +186,10 @@ void let(void)
   VRTS_Task_t *now = &vrts.threads[vrts.i];
   if(*now->limit != VRTS_STACK_CANARY) vrts_panic("Thread stack overflow");
   uint32_t next = next_ready(vrts.i);
-  if(next == vrts.count) next = idle(vrts.i);
-  #if(VRTS_THREAD_TIMEOUT_ms)
-    hold_ticker = hold_timeout;
-  #endif
+  while(next == vrts.count) {
+    sleep_core();
+    next = next_ready(vrts.i);
+  }
   if(next == vrts.i) return;
   vrts_now_thread = now;
   vrts.i = next;
@@ -250,7 +223,7 @@ uint8_t vrts_active_thread(void)
 
 void let(void)
 {
-  __WFI();
+  __WFE();
 }
 
 static void wait_set(uint64_t wake, bool (*Free)(void *), void *subject)
@@ -331,7 +304,7 @@ void delay(uint32_t ms)
 void sleep(uint32_t ms)
 {
   uint64_t end = tick_keep(ms);
-  while(end > ticker_get()) __WFI();
+  while(end > ticker_get()) __WFE();
 }
 
 bool timeout(uint32_t ms, bool (*Free)(void *), void *subject)
@@ -363,7 +336,7 @@ void delay_until(uint64_t *tick)
 void sleep_until(uint64_t *tick)
 {
   if(!*tick) return;
-  while(*tick > ticker_get()) __WFI();
+  while(*tick > ticker_get()) __WFE();
   *tick = 0;
 }
 

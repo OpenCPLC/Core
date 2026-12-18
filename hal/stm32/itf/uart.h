@@ -86,6 +86,8 @@ extern const GPIO_Map_t UART_RX_MAP[];
  * @param[in] prefix Address byte sent ahead of every transfer, `0` = none
  * @param[in] wakeup A received byte wakes the core out of Stop, the port running from a clock
  *   kept through Stop; a port without a wakeup line reads it back `false`
+ * @param[in] fifo Bytes received while the interrupt is held off wait in the 8-byte FIFO,
+ *   and the port frees once the last bit left the pin; a port without a FIFO reads it back `false`
  * @param[in] Callback Called from the interrupt after every event of the port:
  *   a byte in, a frame closed, a transfer done; `NULL` = none
  * @param[in] callback_arg Argument of `Callback`
@@ -110,6 +112,7 @@ typedef struct {
   BUFF_t *buff;
   uint8_t prefix;
   bool wakeup;
+  bool fifo;
   void (*Callback)(void *);
   void *callback_arg;
   // internal
@@ -141,7 +144,7 @@ void UART_ReInit(UART_t *uart);
 void UART_SetTimeout(UART_t *uart, uint16_t timeout);
 
 // Transmit state: `SendCompleted` once the last bit left the pin,
-// `IsFree` once the DMA transfer is done and another one may start.
+// `IsFree` once another transfer may start: after the DMA one, with `fifo` after the last bit.
 bool UART_SendCompleted(UART_t *uart);
 bool UART_SendActive(UART_t *uart);
 bool UART_IsBusy(UART_t *uart);
