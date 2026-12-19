@@ -14,8 +14,10 @@ uint16_t BUFF_Size(const BUFF_t *buff)
 
 uint16_t BUFF_MessageCount(const BUFF_t *buff)
 {
-  if(buff->_msg_head >= buff->_msg_tail) return buff->_msg_head - buff->_msg_tail;
-  return BUFF_MSG_LIMIT - buff->_msg_tail + buff->_msg_head;
+  // Head read once, as an interrupt may close a message between two reads
+  uint16_t head = buff->_msg_head, tail = buff->_msg_tail;
+  if(head >= tail) return head - tail;
+  return BUFF_MSG_LIMIT - tail + head;
 }
 
 //---------------------------------------------------------------------------------------- Byte ops
