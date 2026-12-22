@@ -253,6 +253,14 @@ static void cdc_device(void)
   TEST_Check(control_on(&com, 0xA1, 0x21, 0, 0, 7) == 7 && reply[1] == 0x96);
   TEST_Check(USB_HostWrite(&com._usb, 0, coding, 7));
   TEST_Check(!USBD_Step(&com));
+  // Data may be in before the device takes its SETUP, and the late data above is gone by then
+  static const uint8_t set_coding[8] = { 0x21, 0x20, 0, 0, 0, 0, 7, 0 };
+  static const uint8_t slower[7] = { 0x80, 0x25, 0x00, 0x00, 0, 0, 8 }; // 9600 8N1
+  USB_HostSetup(&com._usb, set_coding);
+  TEST_Check(USB_HostWrite(&com._usb, 0, slower, 7));
+  while(USBD_Step(&com));
+  TEST_Check(!stalled(&com));
+  TEST_Check(USBD_Baud(&com) == 9600);
   // Two interfaces answer GET_INTERFACE, a third does not
   TEST_Check(control_on(&com, 0x81, 10, 0, 1, 1) == 1 && reply[0] == 0);
   TEST_Check(control_on(&com, 0x81, 10, 0, 2, 1) == 0 && stalled(&com));

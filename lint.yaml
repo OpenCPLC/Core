@@ -40,6 +40,8 @@ except:
   extern-in-c:
     hal/*/sys/startup.c: Linker script symbols and newlib entries, which no header declares
     hal/stm32/sys/bld.c: Sections placed by linker script for bootloader
+  static-unread:
+    hal/host/sys/pwr.c:pwr_argv: Program arguments kept for restart, which `PWR_Reset` does not do
   comparePointers:
     hal/*/sys/startup.c: Startup walks `.data` and `.bss` between linker script symbols
   Wanalyzer-overlapping-buffers:

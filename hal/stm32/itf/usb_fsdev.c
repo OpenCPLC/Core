@@ -168,6 +168,7 @@ static void rx_done(USB_t *usb, uint8_t ep, bool setup)
     // A new SETUP abandons whatever the previous one left in flight.
     ep_tx_status(ep, USB_EP_TX_NAK);
     endpoint->_tx_busy = false;
+    if(endpoint->rx) BUFF_Clear(endpoint->rx);
     usb->_address = 0; // an unapplied address dies with its request
     usb->_setup_pending = true;
     USB_EventPush(usb, USB_Event_Setup);

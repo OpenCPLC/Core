@@ -59,7 +59,8 @@ typedef enum {
  * @brief One hardware endpoint, both directions.
  * @param[in] type Transfer type
  * @param[in] size Packet size [B], `8..64`, shared by both directions
- * @param[in] rx OUT stream, `NULL` = OUT packets are acknowledged and dropped
+ * @param[in] rx OUT stream, emptied by SETUP on `EP0`,
+ *   `NULL` = OUT packets are acknowledged and dropped
  * @param[in] tx IN direction in use
  * Internal:
  * @param _tx_data Transfer in flight

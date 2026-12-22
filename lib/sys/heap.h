@@ -19,11 +19,6 @@
   #define HEAP_ALIGN 8
 #endif
 
-#ifndef HEAP_NEW_BLOCK
-  // Initial capacity and growth step of a thread's garbage collector list [pointers]
-  #define HEAP_NEW_BLOCK 16
-#endif
-
 //--------------------------------------------------------------------------------------- Allocator
 
 // Initialize heap, call once before `heap_alloc`

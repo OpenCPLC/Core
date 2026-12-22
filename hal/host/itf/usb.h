@@ -108,7 +108,7 @@ void USB_HostReset(USB_t *usb);
 void USB_HostSuspend(USB_t *usb, bool suspend);
 
 /**
- * @brief SETUP packet on `EP0`. Abandons an answer still in flight, as the silicon does.
+ * @brief SETUP packet on `EP0`. Abandons an answer in flight and data not read, as on the chip.
  * @param[in,out] usb Pointer to USB structure
  * @param[in] setup 8 bytes, little-endian fields
  */

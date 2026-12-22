@@ -3,6 +3,7 @@
 #include "buff.h"
 
 #include "heap.h"
+#include "sys.h"
 
 //------------------------------------------------------------------------------------------- State
 
@@ -136,14 +137,18 @@ uint16_t BUFF_Read(BUFF_t *buff, uint8_t *dst)
   uint16_t size = BUFF_Size(buff);
   if(!size) return 0;
   uint16_t n = size;
+  // Each index moves in one write: past the end, even for a moment,
+  // it would hide a full buffer from the interrupt that fills it.
   while(n) {
     if(dst) *dst++ = *buff->_tail;
-    buff->_tail++;
-    if(buff->_tail >= buff->_end_memory) buff->_tail = buff->memory;
+    volatile uint8_t *next = buff->_tail + 1;
+    if(next >= buff->_end_memory) next = buff->memory;
+    buff->_tail = next;
     n--;
   }
-  buff->_msg_tail++;
-  if(buff->_msg_tail >= BUFF_MSG_LIMIT) buff->_msg_tail = 0;
+  uint16_t next = buff->_msg_tail + 1;
+  if(next >= BUFF_MSG_LIMIT) next = 0;
+  buff->_msg_tail = next;
   return size;
 }
 
@@ -181,12 +186,16 @@ char *BUFF_ReadString(BUFF_t *buff)
 
 void BUFF_Clear(BUFF_t *buff)
 {
-  while(BUFF_Skip(buff));
+  // A byte received halfway would leave the counter and the pointers out of step
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  buff->_tail = buff->_head;
+  buff->_echo = buff->_head;
+  buff->_msg_tail = buff->_msg_head;
   buff->_msg_counter = 0;
-  buff->_head = buff->_tail;
-  buff->_echo = buff->_tail;
   buff->_esc = 0;
   buff->_break_allow = false;
+  __set_PRIMASK(primask);
 }
 
 //-------------------------------------------------------------------------------------------------

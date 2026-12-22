@@ -103,8 +103,8 @@ char *str_append_int(char *dst, int64_t nbr, uint8_t base, uint8_t fill_zero);
 //------------------------------------------------------------------------------------------ Memory
 
 // New strings come from `heap_new`: owned by the garbage collector of the calling thread,
-// released by `heap_clear`, never freed by the caller. `NULL` on a full heap.
-// `_this` variants work in place and return their argument
+// released by `heap_clear`, never freed by the caller. A full heap is a `vrts_panic`.
+// `_this` variants work in place and return their argument.
 
 char *str_copy(const char *str);
 
@@ -112,7 +112,7 @@ char *str_copy(const char *str);
  * @brief Join `count` strings into a new one.
  * @param[in] count Number of strings
  * @param[in] str First string, the rest follow as arguments
- * @return New string, `NULL` on a full heap or `count` of `0`
+ * @return New string, `NULL` on a `NULL` `str` or `count` of `0`
  */
 char *str_join(uint32_t count, const char *str, ...);
 
@@ -187,7 +187,7 @@ char *str_split(const char *str, char delimiter, int index);
  * @param[out] arr_ptr Receives the array of parts
  * @param[in] str Source
  * @param[in] delimiter Separator character
- * @return Number of parts, `-1` on a `NULL` argument or a full heap
+ * @return Number of parts, `-1` on a `NULL` argument
  */
 int str_explode(char ***arr_ptr, const char *str, char delimiter);
 

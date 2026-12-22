@@ -2,6 +2,13 @@
 
 Release history of **OpenCPLC Core**, newest first.
 
+## `0.7.3` Buffer
+
+- `heap_new` keeps no list, 104B of heap back per thread
+- Fix: byte received during `UART_Clear` stopping reception
+- Fix: packet received during read of a full buffer overwriting messages waiting in it
+- Fix: USB CDC losing line coding host sets while device is busy
+
 ## `0.7.2` Idle
 
 - `PWR_IdleTicks` sleeps without tick, timed by LSE crystal

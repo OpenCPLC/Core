@@ -154,6 +154,7 @@ void USB_HostSetup(USB_t *usb, const uint8_t *setup)
   USB_Ep_t *endpoint = &usb->ep[0];
   memcpy(usb->_setup, setup, 8);
   usb->_address = 0; // an unapplied address dies with its request
+  if(endpoint->rx) BUFF_Clear(endpoint->rx);
   endpoint->_stall_tx = false;
   endpoint->_stall_rx = false;
   endpoint->_tx_busy = false;

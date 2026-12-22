@@ -12,12 +12,12 @@
 // Heap size rounded up to whole alignment units
 #define HEAP_SIZE_ALIGNED ((HEAP_SIZE + (HEAP_ALIGN - 1)) & ~(HEAP_ALIGN - 1))
 
-// Block header, the payload follows it. The header size decides the payload alignment,
-// so it is padded to `HEAP_ALIGN`: on a 32-bit target the fields alone take 12 bytes
-// and would hand out 4-aligned memory
+// Block header, the payload follows it.
+// The header size decides the payload alignment, so it is padded to `HEAP_ALIGN`.
 typedef struct heap_block {
   size_t size;              // payload size [B]
   struct heap_block *next;  // next block in address order
+  void *older;              // payload the same thread took with `heap_new` before this one
   bool free;
 } __attribute__((aligned(HEAP_ALIGN))) heap_block_t;
 
@@ -96,49 +96,27 @@ void *heap_reloc(void *ptr, size_t size)
 
 //------------------------------------------------------------------------------- Garbage collector
 
-// Pointers a thread took with `heap_new`, one list per thread
-typedef struct {
-  void **var;
-  uint16_t count;
-  uint16_t limit; // capacity of `var`, grows by `HEAP_NEW_BLOCK`
-} heap_list_t;
-
-static heap_list_t *lists[VRTS_SWITCHING ? VRTS_THREAD_LIMIT : 1];
-
-// List of the calling thread, created on first use
-static heap_list_t *thread_list(void)
-{
-  uint8_t thread = vrts_active_thread();
-  heap_list_t *list = lists[thread];
-  if(list) return list;
-  list = heap_alloc(sizeof(heap_list_t));
-  list->var = heap_alloc(sizeof(void *) * HEAP_NEW_BLOCK);
-  list->count = 0;
-  list->limit = HEAP_NEW_BLOCK;
-  lists[thread] = list;
-  return list;
-}
+// Last payload each thread took with `heap_new`, the earlier ones follow through `older`
+static void *newest[VRTS_SWITCHING ? VRTS_THREAD_LIMIT : 1];
 
 void *heap_new(size_t size)
 {
   if(!size) return NULL;
-  heap_list_t *list = thread_list();
-  if(list->count >= list->limit) {
-    uint16_t limit = list->limit + HEAP_NEW_BLOCK;
-    list->var = heap_reloc(list->var, sizeof(void *) * limit);
-    list->limit = limit;
-  }
   void *ptr = heap_alloc(size);
-  list->var[list->count++] = ptr;
+  uint8_t thread = vrts_active_thread();
+  block_of(ptr)->older = newest[thread];
+  newest[thread] = ptr;
   return ptr;
 }
 
 void heap_clear(void)
 {
-  heap_list_t *list = lists[vrts_active_thread()];
-  if(!list) return;
-  for(uint16_t i = 0; i < list->count; i++) heap_free(list->var[i]);
-  list->count = 0;
+  uint8_t thread = vrts_active_thread();
+  while(newest[thread]) {
+    void *ptr = newest[thread];
+    newest[thread] = block_of(ptr)->older;
+    heap_free(ptr);
+  }
 }
 
 //-------------------------------------------------------------------------------------------------

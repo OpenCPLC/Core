@@ -1,11 +1,12 @@
 # .tests/sim/buff.py
 
 """
-Message count of a buffer in the simulator `mcusim`, on STM32G0 at 64MHz.
+Buffer under interrupts in the simulator `mcusim`, on STM32G0 at 64MHz.
 
-The main loop counts messages of a buffer and the button interrupt closes one more
-at every instruction of the loop in turn, the index of messages one short of its wrap:
-no count may come out above `BUFF_MSG_LIMIT`.
+A thread counts messages, reads a full buffer and clears one,
+the first two at the wrap of its indexes,
+and the button interrupt brings a few messages at every instruction in turn.
+Whatever waited has to read back as it was, and the buffer has to hold a full ring after that.
 
   py opencplc/develop/.tests/sim/buff.py [CORE]
 
@@ -15,15 +16,15 @@ no count may come out above `BUFF_MSG_LIMIT`.
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from mcusim import build, Image, STM32G0, IRQ0, US
-from xaeian import Print, fmt_path
+from mcusim import build, Image, STM32G0, IRQ0, MS
+from xaeian import Print, fmt_count, fmt_path
 
 HERE = Path(__file__).resolve().parent
 SOURCES = (
   "lib/col/buff.c", "hal/stm32/sys/pwr.c", "hal/stm32g0/sys/pwr_g0.c",
   "hal/stm32g0/sys/irq_g0.c", "hal/stm32g0/sys/startup.c", "hal/stm32g0/inc/system_stm32g0xx.c",
 )
-LIMIT = 32 # `BUFF_MSG_LIMIT` by default
+TRIALS = ("count", "read", "clear") # in the order of the firmware
 BUTTON = IRQ0 + 5 # EXTI0
 
 def firmware(core:Path) -> Image:
@@ -40,37 +41,33 @@ def firmware(core:Path) -> Image:
       f"-I{folder}", *(f"-I{path}" for path in folders),
     ])
 
-def counts(mcu:STM32G0) -> tuple[int, int]:
-  """Places of the loop where a message closed at the wrap of its index, largest count seen."""
-  seen, closed = [], []
-  mcu.on("count_seen", lambda: seen.append(mcu.r[0]))
-  mcu.on("button_irq", lambda: closed.append(mcu.now))
-  # The loop keeps one message, so each press the handler takes moves the index by one
-  for _ in range(4 * LIMIT):
-    if len(closed) == LIMIT - 1: break
-    mcu.pend(BUTTON)
-    mcu.run(20 * US)
-  else: return 0, 0
-  seen.clear()
-  places = 0
-  for _ in mcu.places(5 * US):
+def press(mcu:STM32G0) -> tuple[int, int]:
+  """Places of the next trial the button came at, and how many of them went wrong."""
+  mcu.run(MS) # up to `ready`
+  places, wrong = 0, 0
+  for _ in mcu.places(MS):
+    if mcu.primask: continue # an interrupt waits here for the next place
     places += 1
     mcu.pend(BUTTON)
-    mcu.run(20 * US)
-  return places, max(seen, default=0)
+    wrong += not (mcu.run(MS) and mcu.r[0])
+  return places, wrong
 
 def main() -> int:
-  """Result of one Core, `1` when a count comes out too large."""
+  """Results of one Core, `1` when a trial goes wrong."""
   p = Print()
   core = Path(sys.argv[1] if len(sys.argv) > 1 else HERE.parents[1]).resolve()
-  p.run(f"Message count of {fmt_path(str(core))} in the simulator")
-  places, most = counts(STM32G0(firmware(core)))
-  text = f"Message closed at {places} places of the loop, largest count {most} of {LIMIT}"
-  if places and most <= LIMIT:
-    p.ok(text)
-    return 0
-  p.err(text)
-  return 1
+  p.run(f"Buffer of {fmt_path(str(core))} in the simulator")
+  mcu = STM32G0(firmware(core))
+  for name in ("ready", "done"): mcu.on(name, mcu.stop)
+  misses = 0
+  for trial in TRIALS:
+    places, wrong = press(mcu)
+    good = places and not wrong
+    (p.inf if good else p.err)(f"Button at {places} places of a {trial}, {wrong} went wrong")
+    misses += not good
+  if misses: p.err(f"{fmt_count(misses, 'trial')} failed")
+  else: p.ok("Every trial passed")
+  return min(misses, 1)
 
 if __name__ == "__main__":
   sys.exit(main())

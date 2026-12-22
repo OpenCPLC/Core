@@ -5,6 +5,8 @@
 #if(USB_PRESENT)
 
 #include <string.h>
+
+#include "sys.h"
 #include "vrts.h"
 
 _Static_assert(USBD_EP_BULK > 0 && USBD_EP_BULK < USB_EP_LIMIT,
@@ -454,7 +456,11 @@ static bool request_class(USBD_t *usbd, const setup_t *req, uint16_t *len)
 static void request_data(USBD_t *usbd)
 {
   uint8_t data[USBD_CTRL_SIZE];
+  // A new SETUP empties the stream, so none gets into the middle of the read
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
   uint16_t len = BUFF_Read(&usbd->_ctrl, data);
+  __set_PRIMASK(primask);
   bool ok = len == usbd->_out_length;
   if(ok && usbd->_out_request == CDC_SET_LINE_CODING) memcpy(usbd->_line_coding, data, len);
   usbd->_out_request = 0;
@@ -474,9 +480,9 @@ static void request(USBD_t *usbd, const uint8_t *setup)
   uint8_t type = req.type & USB_TYPE_MASK;
   uint16_t len = 0;
   bool ok;
-  // Whatever a previous request left unfinished is gone with the new SETUP
+  // Whatever a previous request left unfinished is gone with the new SETUP.
+  // The driver emptied `_ctrl` as it came, so data there by now belongs to this request.
   usbd->_out_request = 0;
-  BUFF_Clear(&usbd->_ctrl);
   switch(type) {
     case USB_TYPE_STANDARD: ok = request_standard(usbd, &req, &len); break;
     case USB_TYPE_CLASS: ok = request_class(usbd, &req, &len); break;

@@ -41,13 +41,13 @@ static void overflow_drops_the_newest(void)
 }
 
 // Messages of five bytes through a ring of sixteen, two waiting at a time,
-// so every few of them run over its end.
+// so every few of them run over its end, and past `BUFF_MSG_LIMIT` their indices do too.
 static void message_over_the_ring_end_reads_whole(void)
 {
   uint8_t memory[16];
   BUFF_t buff = { .memory = memory, .size = sizeof(memory) };
   BUFF_Init(&buff);
-  for(uint8_t i = 0; i < 24; i++) {
+  for(uint8_t i = 0; i < BUFF_MSG_LIMIT + 2; i++) {
     for(uint8_t j = 0; j < 5; j++) TEST_Check(BUFF_Push(&buff, (uint8_t)(5 * i + j)));
     TEST_Check(BUFF_Break(&buff));
     if(!i) continue;
@@ -94,6 +94,21 @@ static void console_keys(void)
   TEST_Equal(next_line(&buff), "\fnext\n", "Enter after Ctrl+C closes no line");
 }
 
+// Two lines wait, a third is being typed and an escape sequence is half way through
+static void clear_leaves_nothing(void)
+{
+  uint8_t memory[16];
+  BUFF_t buff = { .memory = memory, .size = sizeof(memory), .console_mode = true };
+  BUFF_Init(&buff);
+  type(&buff, "one\rtwo\rhalf\x1B[");
+  BUFF_Clear(&buff);
+  TEST_Equal(BUFF_MessageCount(&buff), 0, "no line waits");
+  TEST_Check(!BUFF_Echo(&buff, NULL), "nothing to echo");
+  TEST_Check(!BUFF_Break(&buff), "nothing to close");
+  type(&buff, "almost full\r");
+  TEST_Equal(next_line(&buff), "almost full\n", "next line has the whole ring");
+}
+
 //-------------------------------------------------------------------------------------------------
 
 void TEST_Cases(void)
@@ -101,4 +116,5 @@ void TEST_Cases(void)
   TEST(overflow_drops_the_newest);
   TEST(message_over_the_ring_end_reads_whole);
   TEST(console_keys);
+  TEST(clear_leaves_nothing);
 }
